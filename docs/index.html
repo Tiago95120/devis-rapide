@@ -466,14 +466,14 @@ const onbGet=()=>{try{return localStorage.getItem('onboard')}catch(e){return 'do
 const onbSet=v=>{try{localStorage.setItem('onboard',v)}catch(e){}drawOnb()};
 function drawOnb(){
  const st=onbGet(),on=st==='1'||st==='2';$('onb').hidden=!on;if(!on)return;
- say('onbt',st==='1'?'Bienvenue. Étape 1 sur 2 : tes prix':'Étape 2 sur 2 : ton entreprise');
- say('onbp',st==='1'?'Remplace les prix d\'exemple par les tiens, règle le déplacement et ajoute tes prestations. Tu pourras y revenir quand tu veux.':'Nom, statut, SIRET, assurance, logo : ces informations s\'impriment sur tes devis et tes factures.');
- say('onbn',st==='1'?'Étape suivante : mon entreprise':'Enregistrer et faire mon premier devis');
+ say('onbt',st==='1'?'Bienvenue. Étape 1 sur 2 : ton entreprise':'Étape 2 sur 2 : tes prix');
+ say('onbp',st==='1'?'Nom, statut, SIRET, assurance, logo : ces informations s\'impriment sur tes devis et tes factures. Tu pourras les compléter plus tard.':'Remplace les prix d\'exemple par les tiens, règle le déplacement et ajoute tes prestations. Tu pourras y revenir quand tu veux.');
+ say('onbn',st==='1'?'Enregistrer et passer aux prix':'Faire mon premier devis');
 }
-function firstRun(){if(onbGet())return;onbSet('1');go('grille')}
+function firstRun(){if(onbGet())return;onbSet('1');go('entreprise')}
 $('onbn').onclick=()=>{
- if(onbGet()==='1'){onbSet('2');go('entreprise')}
- else{$('esave').click();onbSet('done');go('devis')}
+ if(onbGet()==='1'){$('esave').click();onbSet('2');go('grille')}
+ else{onbSet('done');go('devis')}
  scrollTo(0,0);
 };
 $('onbs').onclick=()=>onbSet('done');
