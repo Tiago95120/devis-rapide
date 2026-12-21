@@ -1,4 +1,4 @@
-# devis-rapide
+# Devis Éclair
 
 Appli de devis pour artisan : on dicte ou tape les travaux, l'appli chiffre le devis à partir d'une grille de prix, ajoute les mentions obligatoires et produit un PDF. Fiches clients, historique des devis, réglages de l'entreprise (micro-entrepreneur, EI, SARL, SAS…, avec ou sans TVA).
 

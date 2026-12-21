@@ -47,7 +47,7 @@ rep("Fiches à jour : ${clients.length}", "Enregistré sur cet appareil : ${clie
 for f in ('local.js', 'sw.js'):
     shutil.copy(here / 'src' / f, www / f)
 (www / 'manifest.webmanifest').write_text(json.dumps({
-    'name': 'Devis à la voix', 'short_name': 'Devis', 'lang': 'fr',
+    'name': 'Devis Éclair', 'short_name': 'Devis', 'lang': 'fr',
     'description': "Devis d'artisan dictés à la voix, fiches clients et PDF.",
     'start_url': './', 'scope': './', 'display': 'standalone', 'orientation': 'any',
     'background_color': '#ffffff', 'theme_color': '#e4002b',
