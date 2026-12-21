@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Devis à la voix</title>
+<meta name="claude:search" content="Appli de devis pour artisan électricien. On dicte ou tape les travaux, l'outil reconnaît les prestations d'une grille de prix modifiable, ajoute le déplacement et chiffre le devis, à télécharger en PDF ou à copier. On règle une fois son entreprise (micro-entrepreneur, EI, SARL, SAS…), sa TVA, son assurance et ses conditions, et les mentions obligatoires s'ajoutent au devis. Les fiches clients et les devis sont enregistrés : liste de clients avec recherche, historique des devis par client, statut brouillon, envoyé, accepté ou refusé, export CSV. Ressemble à un logiciel de devis et de gestion de clients.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Mise en page : bandeau titre + onglets, puis une vue à la fois (devis en 2 colonnes, listes en tableaux qui s'empilent sur téléphone). */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#f1f1f1,#1c1c1c);--mute:light-dark(#666,#a3a3a3);--red:#e4002b;--line:light-dark(#111,#e9e9e9);--ok:light-dark(#0a7a3d,#4cc783);--warn:light-dark(#a35a00,#f0a94a);--display:Archivo,system-ui,sans-serif;--body:Archivo,system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow-x:clip;margin:0}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font:800 clamp(30px,6vw,48px)/1.05 var(--display);font-stretch:112%;margin:0 0 6px;border-top:6px solid var(--line);padding-top:14px;text-wrap:balance}
+h2{font:800 22px/1.1 var(--display);font-stretch:112%;margin:0 0 12px;text-wrap:balance}
+p.lead{margin:0 0 16px;color:var(--mute);max-width:60ch}
+nav{display:flex;flex-wrap:wrap;gap:0 4px;border-bottom:2px solid var(--line)}
+nav a{color:var(--ink);text-decoration:none;font-weight:600;min-height:44px;display:flex;align-items:center;padding:0 14px;border-bottom:4px solid transparent;margin-bottom:-2px}
+nav a[aria-current=page]{border-bottom-color:var(--red)}
+nav a:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+.sync{font-size:13px;color:var(--mute);margin:8px 0 0}
+.sync.bad{color:var(--red)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+input,textarea,select{width:100%;font:16px var(--body);padding:10px 12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);border-radius:0}
+select{min-height:44px}
+textarea{min-height:120px;resize:vertical}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid var(--red);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+button{font:600 16px var(--body);min-height:44px;padding:0 18px;border:2px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.go{background:var(--red);border-color:var(--red);color:#fff}
+button.mic{display:flex;align-items:center;gap:8px}
+button.mic.on{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.5;cursor:default}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--red)}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+.devis{background:var(--grey);padding:20px;border-top:6px solid var(--red)}
+.dh{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.tw{overflow-x:auto;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-size:13px;border-bottom:2px solid var(--line);padding:6px 4px}
+td{padding:6px 4px;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+td input,td select{border-width:1px;padding:6px;font-size:16px}
+td input.q{width:64px}td input.p{width:90px}
+.x{min-height:36px;padding:0 10px;border-width:1px;font-size:14px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tot{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;border-top:2px solid var(--line);padding-top:10px}
+.tot b{font:800 clamp(28px,5vw,40px)/1 var(--display);font-stretch:112%}
+.mention{font-size:13px;color:var(--mute);margin:6px 0 0}
+.unk{color:var(--red);font-size:14px;margin-top:10px}
+.cat td input{width:100%}
+.ok{color:var(--mute);font-size:14px}
+.cg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}@media(max-width:420px){.cg{grid-template-columns:minmax(0,1fr)}}
+.fx{font-size:12px;color:var(--mute);display:block}
+select.st{width:auto;min-height:36px;font-weight:600;border-left-width:6px}
+select.st-envoye{border-left-color:var(--warn)}
+select.st-accepte{border-left-color:var(--ok)}
+select.st-refuse{border-left-color:var(--mute);color:var(--mute)}
+.sel{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.sel>div{flex:1 1 220px}
+.empty{color:var(--mute);margin:16px 0 0}
+.links a{color:var(--ink);font-weight:600}
+h3{font:800 17px/1.2 var(--display);font-stretch:112%;margin:26px 0 0}
+.sub{margin-top:14px;font-size:15px;font-variant-numeric:tabular-nums}.sub div{display:flex;justify-content:space-between;gap:12px}
+.sub+.tot{margin-top:8px}
+label.ck{display:flex;gap:10px;align-items:center;font-weight:400;min-height:36px}
+input[type=checkbox]{width:20px;height:20px;flex:none;padding:0;accent-color:var(--red)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.acts{justify-content:flex-start}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band" style="padding-bottom:0"><div class="wrap">
+<h1>Devis à la voix</h1>
+<nav aria-label="Rubriques">
+ <a href="#devis" data-v="devis">Devis en cours</a>
+ <a href="#clients" data-v="clients">Clients <span id="nc"></span></a>
+ <a href="#historique" data-v="historique">Devis enregistrés <span id="nd"></span></a>
+ <a href="#grille" data-v="grille">Grille de prix</a>
+ <a href="#entreprise" data-v="entreprise">Mon entreprise</a>
+</nav>
+<p class="sync" id="sync" role="status">Chargement des fiches…</p>
+</div></header>
+
+<datalist id="typs"><option value="Particulier propriétaire"><option value="Particulier locataire"><option value="Agence / syndic"><option value="Professionnel"></datalist>
+
+<!-- ───────── Devis en cours ───────── -->
+<section class="band" id="v-devis"><div class="wrap">
+<div class="grid">
+ <div>
+  <div class="sel">
+   <div><label for="pick" style="margin-top:0">Client</label><select id="pick"><option value="">Nouveau client</option></select></div>
+   <button type="button" id="nouveau">Nouveau devis</button>
+  </div>
+  <div class="cg">
+   <div><label for="cli">Nom du client</label><input id="cli" placeholder="Nom et prénom, ou société" autocomplete="off"></div>
+   <div><label for="tel">Téléphone</label><input id="tel" type="tel" inputmode="tel" autocomplete="off"></div>
+   <div><label for="mail">E-mail</label><input id="mail" type="email" inputmode="email" autocomplete="off"></div>
+   <div><label for="typ">Type de client</label><input id="typ" list="typs" placeholder="Particulier propriétaire"></div>
+  </div>
+  <label for="adr">Adresse du chantier</label><input id="adr" autocomplete="off">
+  <label for="fac">Adresse de facturation (si différente)</label><input id="fac" autocomplete="off">
+  <label for="acc">Accès et remarques (étage, digicode, horaires…)</label><input id="acc" autocomplete="off">
+  <div class="cg">
+   <div><label for="deb">Début des travaux</label><input id="deb" type="date"></div>
+   <div><label for="dur">Durée estimée</label><input id="dur" placeholder="2 jours" autocomplete="off"></div>
+  </div>
+  <label for="txt">Travaux dictés</label>
+  <textarea id="txt" placeholder="remplacement tableau, deux circuits en plus, trois prises dans la cuisine et un point lumineux dans le salon"></textarea>
+  <div class="row">
+   <button class="mic" id="mic" type="button"><span class="dot"></span><span id="micl">Dicter</span></button>
+   <button class="go" id="calc" type="button">Chiffrer le devis</button>
+  </div>
+  <p class="hint" id="mh">Dis les travaux comme tu les dirais au client. Sur l'appli Claude du téléphone, touche plutôt la zone de texte puis le micro de ton clavier.</p>
+ </div>
+ <div class="devis" id="dv">
+  <div class="dh"><div id="ent" style="white-space:pre-line;max-width:38ch"></div><div style="text-align:right"><b id="num"></b><br><span id="dat"></span></div></div>
+  <div id="dcli" style="margin-top:12px;font-size:14px;white-space:pre-line"></div>
+  <div class="tw"><table class="stack"><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n">Prix HT</th><th class="n">Total</th><th></th></tr></thead><tbody id="lines"></tbody></table></div>
+  <div class="unk" id="unk" hidden></div>
+  <div class="row"><button type="button" id="add">Ajouter une ligne</button></div>
+  <div class="row" id="tvarow" hidden><label for="tva" style="margin:0">Taux de TVA</label><select id="tva" style="width:auto;flex:1 1 200px"><option value="20">20 %</option><option value="10">10 % (rénovation d'un logement de plus de 2 ans)</option><option value="5.5">5,5 % (rénovation énergétique)</option></select></div>
+  <div class="sub" id="sub" hidden><div><span>Total HT</span><span id="tht"></span></div><div><span id="tvl">TVA</span><span id="ttv"></span></div></div>
+  <div class="tot"><span id="totl">Total à payer</span><b id="tot">0 €</b></div>
+  <p class="mention" id="ment" style="white-space:pre-line"></p>
+  <p class="unk" id="manque" style="white-space:pre-line" hidden></p>
+  <div class="row"><label for="statut" style="margin:0">Statut</label><select id="statut" class="st"><option value="brouillon">Brouillon</option><option value="envoye">Envoyé</option><option value="accepte">Accepté</option><option value="refuse">Refusé</option></select><span class="ok" id="etat"></span></div>
+  <div class="row"><button class="go" id="sav" type="button">Enregistrer le devis</button><button id="pdf" type="button">Télécharger le PDF</button><button id="cp" type="button">Copier le texte</button></div>
+  <p class="ok" id="cpok" role="status"></p>
+ </div>
+</div>
+</div></section>
+
+<!-- ───────── Clients ───────── -->
+<section class="band" id="v-clients" hidden><div class="wrap">
+<div id="cl-list">
+ <div class="sel">
+  <div><label for="q" style="margin-top:0">Chercher un client</label><input id="q" type="search" placeholder="Nom, téléphone, adresse…" autocomplete="off"></div>
+  <button type="button" class="go" id="cnew">Nouveau client</button>
+  <button type="button" id="csv">Exporter en CSV</button>
+ </div>
+ <p class="ok" id="lok" role="status"></p>
+ <div class="tw" id="ctw"><table class="stack"><thead><tr><th>Client</th><th>Téléphone</th><th>Chantier</th><th class="n">Devis</th><th></th></tr></thead><tbody id="clist"></tbody></table></div>
+ <p class="empty" id="cempty" hidden></p>
+</div>
+<div id="cl-fiche" hidden>
+ <div class="row" style="margin-top:0"><button type="button" id="fback">← Tous les clients</button></div>
+ <h2 id="ftitle" style="margin-top:18px">Nouveau client</h2>
+ <p class="links hint" id="flinks"></p>
+ <div class="grid">
+  <div>
+   <div class="cg">
+    <div><label for="fnom">Nom du client</label><input id="fnom" autocomplete="off"></div>
+    <div><label for="ftel">Téléphone</label><input id="ftel" type="tel" inputmode="tel" autocomplete="off"></div>
+    <div><label for="fmail">E-mail</label><input id="fmail" type="email" inputmode="email" autocomplete="off"></div>
+    <div><label for="ftyp">Type de client</label><input id="ftyp" list="typs"></div>
+   </div>
+   <label for="fadr">Adresse du chantier</label><input id="fadr" autocomplete="off">
+   <label for="ffac">Adresse de facturation (si différente)</label><input id="ffac" autocomplete="off">
+   <label for="facc">Accès et remarques (étage, digicode, horaires…)</label><input id="facc" autocomplete="off">
+   <label for="fnotes">Notes sur le client</label><textarea id="fnotes" placeholder="Installation existante, préférences, historique des interventions…"></textarea>
+   <div class="row"><button class="go" type="button" id="fsave">Enregistrer la fiche</button><button type="button" id="fdevis">Nouveau devis pour ce client</button><button type="button" id="fdel">Supprimer la fiche</button></div>
+   <p class="ok" id="fok" role="status"></p>
+  </div>
+  <div>
+   <h2 style="font-size:18px">Devis de ce client</h2>
+   <div class="tw" id="fhtw"><table class="stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="n">Total</th><th>Statut</th><th></th></tr></thead><tbody id="fhist"></tbody></table></div>
+   <p class="empty" id="fhempty" hidden>Aucun devis enregistré pour ce client.</p>
+  </div>
+ </div>
+</div>
+</div></section>
+
+<!-- ───────── Devis enregistrés ───────── -->
+<section class="band" id="v-historique" hidden><div class="wrap">
+<h2>Devis enregistrés</h2>
+<p class="lead" id="hsum"></p>
+<p class="ok" id="hok" role="status"></p>
+<div class="tw" id="htw"><table class="stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th class="n">Total</th><th>Statut</th><th></th></tr></thead><tbody id="hist"></tbody></table></div>
+<p class="empty" id="hempty" hidden>Aucun devis enregistré. Chiffre un devis puis touche Enregistrer le devis.</p>
+</div></section>
+
+<!-- ───────── Grille de prix ───────── -->
+<section class="band" id="v-grille" hidden><div class="wrap">
+<h2>Ma grille de prix</h2>
+<p class="lead">Fourniture et pose comprises. Les mots-clés, séparés par des virgules, sont ce que l'outil cherche dans ta phrase. Les prix de départ sont des exemples : mets les tiens.</p>
+<div style="max-width:340px"><label for="depl" style="margin-top:0">Frais de déplacement, prix HT (ajouté à chaque devis)</label><input id="depl" type="number" inputmode="decimal" min="0"></div>
+<div class="tw"><table class="cat stack"><thead><tr><th>Prestation</th><th>Mots-clés</th><th class="n">Prix HT</th><th></th></tr></thead><tbody id="cat"></tbody></table></div>
+<div class="row"><button type="button" id="cadd">Ajouter une prestation</button><button type="button" id="crst">Remettre les prix d'exemple</button></div>
+</div></section>
+
+<!-- ───────── Mon entreprise ───────── -->
+<section class="band" id="v-entreprise" hidden><div class="wrap">
+<h2>Mon entreprise</h2>
+<p class="lead">Ces informations s'impriment sur chaque devis. Remplis-les une fois : l'outil signale sur le devis ce qui manque encore. Chaque utilisateur de la page a sa propre fiche entreprise, sa grille, ses clients et ses devis, que les autres ne voient pas.</p>
+<div class="grid" id="eform">
+ <div>
+  <label for="enom">Nom de l'entreprise ou nom commercial</label><input id="enom" autocomplete="off">
+  <div class="cg">
+   <div><label for="eforme">Forme juridique</label><select id="eforme"><option value="micro">Micro-entrepreneur (auto-entrepreneur)</option><option value="ei">Entreprise individuelle (EI)</option><option value="EURL">EURL</option><option value="SARL">SARL</option><option value="SASU">SASU</option><option value="SAS">SAS</option><option value="autre">Autre société</option></select></div>
+   <div><label for="edir">Dirigeant (nom et prénom)</label><input id="edir" autocomplete="off"></div>
+   <div id="ecapw"><label for="ecap">Capital social (€)</label><input id="ecap" inputmode="numeric" autocomplete="off"></div>
+   <div><label for="esiret">SIRET (14 chiffres)</label><input id="esiret" inputmode="numeric" autocomplete="off"></div>
+  </div>
+  <label for="eimm">Immatriculation (RCS + ville pour une société, RNE ou Répertoire des métiers + département pour un artisan)</label><input id="eimm" autocomplete="off">
+  <label for="eadr">Adresse du siège</label><input id="eadr" autocomplete="off">
+  <div class="cg">
+   <div><label for="etel">Téléphone</label><input id="etel" type="tel" inputmode="tel" autocomplete="off"></div>
+   <div><label for="emel">E-mail</label><input id="emel" type="email" inputmode="email" autocomplete="off"></div>
+  </div>
+  <h3>TVA</h3>
+  <label for="eregime">Régime</label><select id="eregime"><option value="franchise">Franchise en base : pas de TVA facturée (art. 293 B du CGI)</option><option value="tva">Assujetti à la TVA : devis en HT, TVA et TTC</option></select>
+  <div class="cg" id="etvaw">
+   <div><label for="etvanum">N° de TVA intracommunautaire</label><input id="etvanum" autocomplete="off"></div>
+   <div><label for="etaux">Taux proposé par défaut</label><select id="etaux"><option value="20">20 %</option><option value="10">10 %</option><option value="5.5">5,5 %</option></select></div>
+  </div>
+ </div>
+ <div>
+  <h3 style="margin-top:12px">Assurance décennale</h3>
+  <label for="eass">Assureur</label><input id="eass" autocomplete="off">
+  <label for="eassadr">Adresse de l'assureur</label><input id="eassadr" autocomplete="off">
+  <div class="cg">
+   <div><label for="epol">N° de contrat</label><input id="epol" autocomplete="off"></div>
+   <div><label for="ezone">Zone couverte</label><input id="ezone" placeholder="France métropolitaine" autocomplete="off"></div>
+  </div>
+  <h3>Conditions du devis</h3>
+  <div class="cg">
+   <div><label for="eval">Validité (jours)</label><input id="eval" type="number" inputmode="numeric" min="1"></div>
+   <div><label for="eaco">Acompte à la signature (%)</label><input id="eaco" type="number" inputmode="numeric" min="0" max="100"></div>
+  </div>
+  <label for="epai">Conditions de paiement</label><input id="epai" placeholder="Solde à réception de facture, par virement ou chèque." autocomplete="off">
+  <label for="edech">Gestion des déchets de chantier</label><input id="edech" placeholder="Triés et déposés en déchèterie professionnelle à …, coût inclus." autocomplete="off">
+  <label for="emed">Médiateur de la consommation (nom et site internet)</label><input id="emed" autocomplete="off">
+  <label class="ck" for="egrat"><input id="egrat" type="checkbox"> Mes devis sont gratuits</label>
+  <label class="ck" for="eretr"><input id="eretr" type="checkbox"> Rappeler le délai de rétractation de 14 jours (devis signé chez le client)</label>
+  <label for="elibre">Autres mentions</label><textarea id="elibre" style="min-height:80px"></textarea>
+ </div>
+</div>
+<div class="row"><button class="go" type="button" id="esave">Enregistrer</button><span class="ok" id="eok" role="status"></span></div>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+{
+const DEF=[
+ {d:"Remplacement tableau électrique (1 rangée, DDR 30 mA)",k:"tableau",p:900},
+ {d:"Création d'un circuit supplémentaire",k:"circuit",p:120},
+ {d:"Fourniture et pose prise de courant 16 A",k:"prise",p:45},
+ {d:"Fourniture et pose interrupteur",k:"interrupteur,inter",p:40},
+ {d:"Création d'un point lumineux",k:"point lumineux,luminaire,lampe,plafonnier",p:60},
+ {d:"Remplacement VMC simple flux",k:"vmc,ventilation",p:350},
+ {d:"Fourniture et pose disjoncteur",k:"disjoncteur",p:35},
+ {d:"Mise en sécurité (boîte de dérivation)",k:"boîte,boite,dérivation,derivation",p:30},
+ {d:"Diagnostic / recherche de panne (1 h)",k:"diagnostic,panne,recherche",p:60}];
+let depl=70;try{const v=localStorage.getItem('depl');if(v!=null&&v!==''&&!isNaN(+v))depl=+v}catch(e){}
+const mkDepl=q=>({d:"Frais de déplacement",q:q||1,p:depl,fixed:true});
+const NUM={un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,quinze:15,vingt:20};
+const ST={brouillon:'Brouillon',envoye:'Envoyé',accepte:'Accepté',refuse:'Refusé'};
+const VIEWS=['devis','clients','historique','grille','entreprise'];
+const EF=['enom','eforme','edir','ecap','esiret','eimm','eadr','etel','emel','eregime','etvanum','etaux','eass','eassadr','epol','ezone','eval','eaco','epai','emed','edech','elibre','egrat','eretr']; // Mon entreprise
+const EDEF={forme:'micro',regime:'franchise',taux:'20',val:'30',aco:'30',grat:true,retr:true};
+const FIELDS=['cli','tel','mail','typ','adr','fac','acc'];             // formulaire du devis
+const K={cli:'nom',tel:'tel',mail:'mail',typ:'typ',adr:'adr',fac:'fac',acc:'acc'};
+const FF=['fnom','ftel','fmail','ftyp','fadr','ffac','facc','fnotes'];  // fiche client
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur=n=>(+n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const flat=s=>s.replace(/\u202f|\u00a0/g,' ');
+const norm=s=>String(s??'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const digits=s=>String(s??'').replace(/\D/g,'');
+const pad=n=>String(n).padStart(2,'0');
+const fdate=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleDateString('fr-FR')};
+const now=()=>new Date().toISOString();
+const say=(id,t)=>{$(id).textContent=t};
+
+/* ───────── état ───────── */
+let cat=DEF.map(x=>({...x})),hadLocal=false;
+try{const s=JSON.parse(localStorage.getItem('cat'));if(Array.isArray(s)&&s.length){cat=s;hadLocal=true}}catch(e){}
+cat=cat.filter(c=>!/deplacement/.test(norm(c.d)));
+let base=''; // '' : données du propriétaire de la page ; sinon dossier privé de l'utilisateur
+let ent={...EDEF},eDirty=false;
+try{const v=JSON.parse(localStorage.getItem('ent'));if(v&&typeof v==='object')ent={...EDEF,...v}}catch(e){}
+const isSoc=()=>!['micro','ei'].includes(ent.forme);
+const vat=()=>ent.regime==='tva';
+let lines=[mkDepl()],clients=[],devis=[],db=null,fiche=null;
+const blank=()=>{const d=new Date();return{id:null,clientId:null,num:d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes()),date:d.toISOString(),statut:'brouillon',created:null,tva:+ent.taux||20,deb:'',dur:''}};
+let cur=blank();
+const sum=()=>lines.reduce((a,l)=>a+l.q*l.p,0);
+const rate=()=>vat()?(+cur.tva||0):0;
+const ttc=()=>sum()*(1+rate()/100);
+const pct=r=>String(r).replace('.',',')+' %';
+
+/* ───────── entreprise, mentions du devis ───────── */
+const entName=()=>ent.nom||ent.dir||'Mon entreprise';
+function entLines(){
+ const e=ent,L=[];
+ if(isSoc())L.push((e.forme==='autre'?'Société':e.forme)+(e.cap?' au capital de '+e.cap+' €':'')+(e.dir?' — '+e.dir:''));
+ else L.push((e.dir?e.dir+' — ':'')+'Entrepreneur individuel (EI)');
+ if(e.adr)L.push(e.adr);
+ if(e.tel||e.mel)L.push([e.tel,e.mel].filter(Boolean).join(' · '));
+ if(e.siret||e.imm)L.push([e.siret&&'SIRET '+e.siret,e.imm].filter(Boolean).join(' — '));
+ if(vat()&&e.tvanum)L.push('TVA intracom. '+e.tvanum);
+ if(e.ass)L.push('Assurance décennale : '+[e.ass,e.assadr,e.pol&&'contrat n° '+e.pol,e.zone&&'couverture '+e.zone].filter(Boolean).join(', '));
+ return L;
+}
+function mentions(){
+ const e=ent,r=rate(),M=[];
+ if(!vat())M.push('TVA non applicable, art. 293 B du CGI.');
+ else if(r===10)M.push('TVA à 10 % : le client atteste que les travaux portent sur un logement achevé depuis plus de deux ans, sans production d\'un immeuble neuf ni augmentation de plus de 10 % de la surface de plancher (art. 279-0 bis du CGI).');
+ else if(r===5.5)M.push('TVA à 5,5 % : le client atteste que les travaux d\'amélioration énergétique portent sur un logement achevé depuis plus de deux ans (art. 278-0 bis A du CGI).');
+ M.push((e.grat?'Devis gratuit, valable ':'Devis valable ')+(e.val||30)+' jours à compter de sa date.');
+ const t=[cur.deb&&'Début des travaux : '+fdate(cur.deb+'T12:00'),cur.dur&&'Durée estimée : '+cur.dur].filter(Boolean);
+ if(t.length)M.push(t.join('. ')+'.');
+ const pay=((+e.aco?'Acompte de '+e.aco+' % à la signature, solde à la fin des travaux. ':'')+(e.pai||'')).trim();
+ if(pay)M.push(pay);
+ M.push('Client professionnel : en cas de retard de paiement, pénalités au taux de 3 fois le taux d\'intérêt légal et indemnité forfaitaire de recouvrement de 40 €.');
+ if(e.dech)M.push('Déchets de chantier : '+e.dech);
+ if(e.retr)M.push('Devis signé hors établissement par un particulier : délai de rétractation de 14 jours à compter de la signature.');
+ if(e.med)M.push('Médiateur de la consommation : '+e.med);
+ if(e.libre)M.push(e.libre);
+ return M;
+}
+function drawMent(){
+ say('ment',mentions().join('\n'));
+ const e=ent,m=[],c=[];
+ if(!e.nom&&!e.dir)m.push('nom de l\'entreprise');
+ if(!e.adr)m.push('adresse du siège');
+ if(digits(e.siret).length!==14)m.push('SIRET');
+ if(isSoc()){if(!e.cap)m.push('capital social');if(!e.imm)m.push('immatriculation RCS')}
+ if(vat()&&!e.tvanum)m.push('n° de TVA');
+ if(!e.ass||!e.zone)m.push('assurance décennale (assureur et zone couverte)');
+ if(!e.dech)m.push('gestion des déchets');
+ if(!e.med)m.push('médiateur de la consommation');
+ if(!$('cli').value.trim())c.push('nom du client');
+ if(!$('adr').value.trim())c.push('adresse du chantier');
+ if(!cur.deb)c.push('date de début');
+ if(!cur.dur)c.push('durée estimée');
+ const el=$('manque');el.hidden=!m.length&&!c.length;el.textContent='';
+ if(m.length){const a=document.createElement('a');a.href='#entreprise';a.textContent='Compléter';a.style.color='inherit';el.append('Manque dans Mon entreprise : '+m.join(', ')+'. ',a);if(c.length)el.append('\n')}
+ if(c.length)el.append('Manque sur ce devis : '+c.join(', ')+'.');
+}
+function drawEnt(){
+ const el=$('ent');el.textContent='';const b=document.createElement('b');b.textContent=entName();el.append(b,'\n'+entLines().join('\n'));
+ $('tvarow').hidden=!vat();total();drawMent();
+}
+const readEnt=()=>Object.fromEntries(EF.map(i=>{const e=$(i);return [i.slice(1),e.type==='checkbox'?e.checked:e.value.trim()]}));
+function entUI(){$('ecapw').hidden=['micro','ei'].includes($('eforme').value);$('etvaw').hidden=$('eregime').value!=='tva'}
+function fillEnt(){for(const i of EF){const e=$(i),v=ent[i.slice(1)];if(e.type==='checkbox')e.checked=!!v;else e.value=v??''}entUI()}
+const keepEnt=()=>{try{localStorage.setItem('ent',JSON.stringify(ent))}catch(e){}};
+$('eform').addEventListener('input',()=>{eDirty=true;entUI()});
+$('esave').onclick=async()=>{
+ ent={...EDEF,...readEnt()};keepEnt();
+ if(!cur.id)cur.tva=+ent.taux||20;
+ drawEnt();drawMeta();
+ if(!needDb('eok'))return;
+ say('eok','Enregistrement…');
+ try{await db.doc(base+'config/entreprise').set({...ent,updated:now()});eDirty=false;say('eok','Enregistré. Tes devis reprennent ces informations.')}
+ catch(e){say('eok','Non enregistré.');fail(e)}
+};
+
+/* ───────── navigation ───────── */
+function route(){
+ const h=location.hash.slice(1),v=VIEWS.includes(h)?h:'devis';
+ for(const n of VIEWS)$('v-'+n).hidden=n!==v;
+ for(const a of document.querySelectorAll('nav a'))a.dataset.v===v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+}
+addEventListener('hashchange',route);
+const go=v=>{if(location.hash.slice(1)===v)route();else location.hash=v};
+
+/* ───────── grille de prix ───────── */
+let gLoaded=false,gDirty=false,gT=null,gBusy=false,gAgain=false;
+function drawCat(){
+ if(document.activeElement!==$('depl'))$('depl').value=depl;
+ $('cat').innerHTML=cat.map((c,i)=>`<tr><td><input id="cd${i}" data-i="${i}" data-f="d" value="${esc(c.d)}"></td><td><input id="ck${i}" data-i="${i}" data-f="k" value="${esc(c.k)}"></td><td class="n"><input class="p" id="cp${i}" data-i="${i}" data-f="p" type="number" inputmode="decimal" value="${esc(c.p)}"></td><td><button class="x" data-del="${i}" type="button" aria-label="Supprimer">✕</button></td></tr>`).join('');
+}
+function pushCat(){
+ clearTimeout(gT);
+ gT=setTimeout(async()=>{
+  if(gBusy){gAgain=true;return}
+  gBusy=true;
+  try{await db.doc(base+'config/grille').set({items:cat.map(c=>({d:String(c.d),k:String(c.k),p:+c.p||0})),depl,updated:now()})}catch(e){fail(e)}
+  gBusy=false;if(gAgain){gAgain=false;pushCat()}
+ },700);
+}
+function saveCat(){
+ try{localStorage.setItem('cat',JSON.stringify(cat))}catch(e){}
+ if(db&&gLoaded)pushCat();else gDirty=true;
+}
+$('cat').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i==null)return;cat[i][t.dataset.f]=t.dataset.f==='p'?+t.value||0:t.value;saveCat()});
+$('cat').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!=null){cat.splice(i,1);saveCat();drawCat()}});
+$('cadd').onclick=()=>{cat.push({d:"Nouvelle prestation",k:"",p:0});saveCat();drawCat()};
+$('crst').onclick=()=>{cat=DEF.map(x=>({...x}));saveCat();drawCat()};
+const setDepl=v=>{depl=v;try{localStorage.setItem('depl',v)}catch(e){}if(!cur.id){const l=lines.find(x=>x.fixed);if(l){l.p=depl;drawLines()}}};
+$('depl').addEventListener('input',()=>{setDepl(Math.max(0,+$('depl').value||0));saveCat()});
+
+/* ───────── lecture de la phrase ───────── */
+function qty(seg){
+ const m=seg.match(/\b(\d+)\b/);if(m)return +m[1];
+ for(const w of seg.split(/[\s']+/)){if(NUM[w])return NUM[w]}
+ return 1;
+}
+function parse(text){
+ const out=[],miss=[];
+ const segs=norm(text).split(/,|;|\.|\bet\b|\bplus\b(?!\s*$)|\bpuis\b|\n/).map(s=>s.trim()).filter(Boolean);
+ for(const s of segs){
+  if(/deplacement/.test(s))continue;
+  let best=null,len=0;
+  for(const c of cat){for(const k of String(c.k).split(',').map(x=>norm(x.trim())).filter(Boolean)){if(s.includes(k)&&k.length>len){best=c;len=k.length}}}
+  if(!best){miss.push(s);continue}
+  const q=qty(s.replace(/\d+\s*(a|amp|mm|m2)\b/g,''));
+  const ex=out.find(l=>l.d===best.d);
+  if(ex)ex.q+=q;else out.push({d:best.d,q,p:best.p});
+ }
+ return {out,miss};
+}
+
+/* ───────── devis en cours ───────── */
+function drawLines(){
+ $('lines').innerHTML=lines.map((l,i)=>l.fixed?`<tr><td>${esc(l.d)}<span class="fx">Toujours inclus</span></td><td class="n"><input class="q" id="lq${i}" data-i="${i}" data-f="q" type="number" inputmode="decimal" min="1" value="${esc(l.q)}"></td><td class="n">${eur(l.p)}</td><td class="n" id="lt${i}">${eur(l.q*l.p)}</td><td></td></tr>`:`<tr><td><input id="ld${i}" data-i="${i}" data-f="d" value="${esc(l.d)}"></td><td class="n"><input class="q" id="lq${i}" data-i="${i}" data-f="q" type="number" inputmode="decimal" value="${esc(l.q)}"></td><td class="n"><input class="p" id="lp${i}" data-i="${i}" data-f="p" type="number" inputmode="decimal" value="${esc(l.p)}"></td><td class="n" id="lt${i}">${eur(l.q*l.p)}</td><td><button class="x" data-del="${i}" type="button" aria-label="Supprimer">✕</button></td></tr>`).join('');
+ total();
+}
+function total(){
+ lines.forEach((l,i)=>{const c=$('lt'+i);if(c)c.textContent=eur(l.q*l.p)});
+ const ht=sum(),r=rate();$('sub').hidden=!vat();
+ say('tht',eur(ht));say('tvl','TVA '+pct(r));say('ttv',eur(ht*r/100));
+ say('totl',vat()?'Total TTC à payer':'Total à payer');say('tot',eur(ttc()));
+}
+$('lines').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i==null)return;let v=t.dataset.f==='d'?t.value:+t.value||0;if(lines[i].fixed&&v<1)v=1;lines[i][t.dataset.f]=v;total()});
+$('lines').addEventListener('click',e=>{const i=e.target.dataset.del;if(i!=null&&!lines[i].fixed){lines.splice(i,1);drawLines()}});
+$('add').onclick=()=>{const at=lines.findIndex(l=>l.fixed);lines.splice(at<0?lines.length:at,0,{d:"Prestation",q:1,p:0});drawLines()};
+
+const readClient=()=>Object.fromEntries(FIELDS.map(id=>[K[id],$(id).value.trim()]));
+const fillClient=c=>{for(const id of FIELDS)$(id).value=c?.[K[id]]||'';head()};
+const cliLines=()=>{const v=id=>$(id).value.trim();return [v('cli')&&('Client : '+v('cli')+(v('typ')?' ('+v('typ')+')':'')),v('tel')&&('Tél. : '+v('tel')),v('mail')&&('E-mail : '+v('mail')),v('adr')&&('Chantier : '+v('adr')),v('fac')&&('Facturation : '+v('fac')),v('acc')&&('Accès : '+v('acc'))].filter(Boolean)};
+const head=()=>{say('dcli',cliLines().join('\n'));drawMent()};
+for(const id of FIELDS)$(id).addEventListener('input',head);
+function drawMeta(){
+ say('num','Devis n° '+cur.num);say('dat','Le '+fdate(cur.date));
+ $('statut').value=cur.statut;$('statut').className='st st-'+cur.statut;
+ say('sav',cur.id?'Mettre à jour le devis':'Enregistrer le devis');
+ say('etat',cur.id?'Enregistré':'Pas encore enregistré');
+ $('deb').value=cur.deb||'';$('dur').value=cur.dur||'';$('tva').value=String(cur.tva);
+ total();drawMent();
+}
+function run(){
+ const r=parse($('txt').value);const old=lines.find(l=>l.fixed);lines=[...r.out,mkDepl(old?old.q:1)];drawLines();head();
+ const u=$('unk');u.hidden=!r.miss.length;
+ u.textContent=r.miss.length?'Pas reconnu, à ajouter à la main ou dans ta grille : '+r.miss.join(' · '):'';
+}
+$('calc').onclick=run;
+$('deb').addEventListener('input',()=>{cur.deb=$('deb').value;drawMent()});
+$('dur').addEventListener('input',()=>{cur.dur=$('dur').value.trim();drawMent()});
+$('tva').onchange=()=>{cur.tva=+$('tva').value;total();drawMent()};
+$('statut').onchange=()=>{cur.statut=$('statut').value;$('statut').className='st st-'+cur.statut};
+function newDevis(client){
+ cur=blank();lines=[mkDepl()];$('txt').value='';$('unk').hidden=true;say('cpok','');
+ cur.clientId=client?.id||null;fillClient(client||null);drawPick();drawLines();drawMeta();
+}
+$('nouveau').onclick=()=>newDevis(null);
+$('pick').onchange=()=>{const c=clients.find(x=>x.id===$('pick').value);cur.clientId=c?c.id:null;fillClient(c||null)};
+function openDevis(id){
+ const d=devis.find(x=>x.id===id);if(!d)return;
+ cur={id:d.id,clientId:d.clientId||null,num:d.num,date:d.date,statut:ST[d.statut]?d.statut:'brouillon',created:d.created||null,tva:d.tva?+d.tva:(+ent.taux||20),deb:d.deb||'',dur:d.dur||''};
+ lines=(Array.isArray(d.lines)?d.lines:[]).map(l=>({d:String(l.d??''),q:+l.q||0,p:+l.p||0,...(l.fixed?{fixed:true}:{})}));
+ if(!lines.some(l=>l.fixed))lines.push(mkDepl());
+ $('txt').value=d.txt||'';$('unk').hidden=true;say('cpok','');
+ fillClient(d.client||null);drawPick();drawLines();drawMeta();go('devis');scrollTo(0,0);
+}
+
+/* ───────── enregistrement ───────── */
+function fail(e){const s=$('sync');s.classList.add('bad');s.textContent=e?.code==='quota_exceeded'?'Espace de stockage plein : supprime d\'anciens devis.':e?.code==='invalid_argument'?'Enregistrement refusé : ton accès à cette page ne le permet pas. Demande le niveau Contributeur à son propriétaire.':'Enregistrement impossible pour l\'instant. Vérifie le réseau et réessaie.'}
+const needDb=id=>{if(db)return true;say(id,'Enregistrement indisponible ici : ouvre la page dans Claude en étant connecté.');return false};
+let saving=false;
+async function saveClient(id,data,extra){
+ // met à jour la fiche si elle existe, sinon la crée ; renvoie son identifiant
+ if(id){try{await db.doc(base+'clients/'+id).update({...data,...extra,updated:now()});return id}catch(e){if(e?.code!=='invalid_argument')throw e}}
+ const ref=db.collection(base+'clients').doc();
+ await ref.set({notes:'',...data,...extra,created:now(),updated:now()});
+ return ref.id;
+}
+$('sav').onclick=async()=>{
+ if(saving||!needDb('cpok'))return;
+ const c=readClient();
+ if(!c.nom){say('cpok','Donne un nom au client avant d\'enregistrer.');$('cli').focus();return}
+ saving=true;$('sav').disabled=true;say('cpok','Enregistrement…');
+ try{
+  let cid=cur.clientId;
+  if(!cid){const m=clients.find(x=>norm(x.nom)===norm(c.nom)&&digits(x.tel)===digits(c.tel));if(m)cid=m.id}
+  const ex=cid&&clients.find(x=>x.id===cid);
+  if(!ex||FIELDS.some(id=>(ex[K[id]]||'')!==c[K[id]]))cid=await saveClient(cid||null,c);
+  cur.clientId=cid;
+  const ref=cur.id?db.doc(base+'devis/'+cur.id):db.collection(base+'devis').doc();
+  cur.created=cur.created||now();
+  await ref.set({num:cur.num,date:cur.date,clientId:cid,client:c,txt:$('txt').value,lines:lines.map(l=>({d:String(l.d),q:+l.q||0,p:+l.p||0,fixed:!!l.fixed})),totalHT:sum(),total:ttc(),tva:rate(),deb:cur.deb||'',dur:cur.dur||'',statut:cur.statut,created:cur.created,updated:now()});
+  cur.id=ref.id;drawMeta();drawPick();
+  say('cpok','Devis enregistré, fiche client à jour.');
+ }catch(e){say('cpok','Devis non enregistré.');fail(e)}
+ saving=false;$('sav').disabled=false;
+};
+
+/* ───────── listes ───────── */
+const pend={};
+const busy=el=>{const a=document.activeElement;return !!a&&el.contains(a)&&/^(SELECT|INPUT|TEXTAREA)$/.test(a.tagName)};
+function drawPick(){
+ const el=$('pick');if(busy(el)){pend.p=1;return}
+ el.innerHTML='<option value="">Nouveau client</option>'+clients.map(c=>`<option value="${esc(c.id)}">${esc(c.nom||'Sans nom')}${c.adr?' · '+esc(String(c.adr).slice(0,40)):''}</option>`).join('');
+ el.value=clients.some(c=>c.id===cur.clientId)?cur.clientId:'';
+}
+const stSel=d=>{const s=ST[d.statut]?d.statut:'brouillon';return `<select class="st st-${s}" data-st="${esc(d.id)}" aria-label="Statut du devis ${esc(d.num)}">${Object.entries(ST).map(([k,v])=>`<option value="${k}"${k===s?' selected':''}>${v}</option>`).join('')}</select>`};
+const rowDevis=d=>`<tr><td><b>${esc(d.num)}</b></td><td>${esc(fdate(d.date))}</td><td>${esc(d.client?.nom||'')}</td><td class="n">${eur(d.total)}</td><td>${stSel(d)}</td><td><div class="acts"><button class="x" type="button" data-open="${esc(d.id)}">Ouvrir</button><button class="x" type="button" data-deld="${esc(d.id)}" aria-label="Supprimer le devis ${esc(d.num)}">✕</button></div></td></tr>`;
+const byDate=(a,b)=>String(b.date).localeCompare(String(a.date));
+function drawHist(){
+ const el=$('hist');if(busy(el)){pend.h=1;return}
+ const rows=[...devis].sort(byDate);
+ el.innerHTML=rows.map(rowDevis).join('');
+ $('htw').hidden=!rows.length;$('hempty').hidden=!!rows.length;
+ const t=s=>devis.filter(d=>d.statut===s);const tot=a=>eur(a.reduce((x,d)=>x+(+d.total||0),0));
+ say('hsum',rows.length?`${rows.length} devis. Acceptés : ${t('accepte').length} pour ${tot(t('accepte'))}. En attente de réponse : ${t('envoye').length} pour ${tot(t('envoye'))}.`:'');
+ say('nd',rows.length?'('+rows.length+')':'');
+}
+function drawClients(){
+ const el=$('clist');if(busy(el)){pend.c=1;return}
+ const q=norm($('q').value.trim()),qd=digits(q);
+ const rows=clients.filter(c=>!q||norm([c.nom,c.mail,c.adr,c.typ,c.tel].join(' ')).includes(q)||(qd.length>2&&digits(c.tel).includes(qd)));
+ el.innerHTML=rows.map(c=>{const ds=devis.filter(d=>d.clientId===c.id);return `<tr><td><b>${esc(c.nom||'Sans nom')}</b><span class="fx">${esc(c.typ)}</span></td><td>${esc(c.tel)}</td><td>${esc(c.adr)}</td><td class="n">${ds.length?ds.length+' · '+eur(ds.reduce((x,d)=>x+(+d.total||0),0)):'0'}</td><td><div class="acts"><button class="x" type="button" data-fiche="${esc(c.id)}">Ouvrir la fiche</button></div></td></tr>`}).join('');
+ $('ctw').hidden=!rows.length;$('cempty').hidden=!!rows.length;
+ say('cempty',clients.length?'Aucun client ne correspond à cette recherche.':'Aucune fiche client pour l\'instant. Elles se créent toutes seules quand tu enregistres un devis, ou avec Nouveau client.');
+ say('nc',clients.length?'('+clients.length+')':'');
+}
+$('q').addEventListener('input',drawClients);
+function drawFicheHist(){
+ if(!fiche)return;const el=$('fhist');if(busy(el)){pend.f=1;return}
+ const rows=fiche.id?devis.filter(d=>d.clientId===fiche.id).sort(byDate):[];
+ el.innerHTML=rows.map(rowDevis).join('');$('fhtw').hidden=!rows.length;$('fhempty').hidden=!!rows.length;
+}
+function drawFiche(){
+ $('cl-list').hidden=!!fiche;$('cl-fiche').hidden=!fiche;if(!fiche)return;
+ const c=fiche.id&&clients.find(x=>x.id===fiche.id);
+ say('ftitle',c?(c.nom||'Sans nom'):'Nouveau client');
+ $('fdevis').hidden=$('fdel').hidden=!fiche.id;
+ const L=$('flinks');L.textContent='';
+ if(c){const add=(href,t)=>{const a=document.createElement('a');a.href=href;a.textContent=t;if(L.childNodes.length)L.append(' · ');L.append(a)};
+  if(digits(c.tel))add('tel:'+digits(c.tel),'Appeler le '+c.tel);if(/^[^\s@]+@[^\s@]+$/.test(c.mail||''))add('mailto:'+c.mail,'Écrire à '+c.mail)}
+ drawFicheHist();
+}
+function openFiche(id,vals){
+ const c=id?clients.find(x=>x.id===id):null;if(id&&!c&&!vals)return;
+ fiche={id:id||null};
+ for(const f of FF)$(f).value=vals?vals[f]||'':c?.[f.slice(1)]||'';
+ say('fok','');$('fdel').textContent='Supprimer la fiche';drawFiche();
+}
+$('cnew').onclick=()=>{openFiche(null);$('fnom').focus()};
+$('fback').onclick=()=>{fiche=null;drawFiche();drawClients()};
+const readFiche=()=>Object.fromEntries(FF.map(f=>[f.slice(1),$(f).value.trim()]));
+$('fsave').onclick=async()=>{
+ if(saving||!needDb('fok'))return;
+ const c=readFiche();if(!c.nom){say('fok','Donne un nom au client.');$('fnom').focus();return}
+ saving=true;$('fsave').disabled=true;say('fok','Enregistrement…');
+ try{fiche.id=await saveClient(fiche.id,c);say('fok','Fiche enregistrée.');say('ftitle',c.nom);$('fdevis').hidden=$('fdel').hidden=false}
+ catch(e){say('fok','Fiche non enregistrée.');fail(e)}
+ saving=false;$('fsave').disabled=false;
+};
+$('fdevis').onclick=()=>{const c={id:fiche.id,...readFiche()};newDevis(c);go('devis');scrollTo(0,0);$('txt').focus()};
+$('fdel').onclick=async e=>{
+ const b=e.currentTarget;if(!fiche?.id||!needDb('fok'))return;
+ if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirmer la suppression';say('fok','Ses devis restent dans Devis enregistrés.');setTimeout(()=>{delete b.dataset.sure;b.textContent='Supprimer la fiche'},4000);return}
+ delete b.dataset.sure;
+ try{await db.doc(base+'clients/'+fiche.id).delete();if(cur.clientId===fiche.id)cur.clientId=null;fiche=null;drawFiche();say('lok','Fiche supprimée.')}
+ catch(err){say('fok','Fiche non supprimée.');fail(err)}
+};
+// actions communes aux listes de devis et de clients
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.open)openDevis(b.dataset.open);
+ else if(b.dataset.fiche){openFiche(b.dataset.fiche);scrollTo(0,0)}
+ else if(b.dataset.deld){
+  if(!db)return;
+  if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Supprimer ?';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='✕'}},4000);return}
+  const id=b.dataset.deld;
+  try{await db.doc(base+'devis/'+id).delete();if(cur.id===id){cur.id=null;cur.created=null;drawMeta()}}catch(err){fail(err)}
+ }
+});
+document.addEventListener('change',async e=>{
+ const s=e.target;if(!s.dataset?.st||!db)return;
+ s.className='st st-'+s.value;
+ try{await db.doc(base+'devis/'+s.dataset.st).update({statut:s.value,updated:now()});if(cur.id===s.dataset.st){cur.statut=s.value;drawMeta()}}catch(err){fail(err)}
+});
+document.addEventListener('focusout',()=>setTimeout(()=>{
+ if(pend.p){pend.p=0;drawPick()}if(pend.h){pend.h=0;drawHist()}if(pend.c){pend.c=0;drawClients()}if(pend.f){pend.f=0;drawFicheHist()}
+},0));
+
+/* ───────── export, copie, PDF ───────── */
+async function download(filename,data,id){
+ try{const dl=await window.claude?.use?.('downloads');
+  if(!dl){say(id,'Téléchargement indisponible ici.');return false}
+  await dl.save({filename,data});return true}
+ catch(e){say(id,'Fichier non enregistré.');return false}
+}
+$('csv').onclick=async()=>{
+ if(!clients.length){say('lok','Aucune fiche à exporter.');return}
+ const cell=v=>'"'+String(v??'').replace(/"/g,'""').replace(/^([=+\-@])/,"'$1")+'"';
+ const rows=[['Nom','Type','Téléphone','E-mail','Chantier','Facturation','Accès','Notes','Devis','Total devis'],...clients.map(c=>{const ds=devis.filter(d=>d.clientId===c.id);return [c.nom,c.typ,c.tel,c.mail,c.adr,c.fac,c.acc,c.notes,ds.length,ds.reduce((x,d)=>x+(+d.total||0),0).toFixed(2).replace('.',',')]})];
+ const txt='\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n');
+ if(await download('Clients '+now().slice(0,10)+'.csv',new TextEncoder().encode(txt).buffer,'lok'))say('lok','Fichier clients enregistré.');
+};
+const totLines=()=>vat()?['Total HT : '+eur(sum()),'TVA '+pct(rate())+' : '+eur(sum()*rate()/100),'Total TTC : '+eur(ttc())]:['Total : '+eur(sum())];
+$('cp').onclick=async()=>{
+ const t=['Devis n° '+cur.num,'Le '+fdate(cur.date),...cliLines(),'',
+  ...lines.map(l=>`${l.d} — ${l.q} x ${eur(l.p)} = ${eur(l.q*l.p)}`),'',...totLines(),'',...mentions(),'',entName(),...entLines()].join('\n');
+ try{await navigator.clipboard.writeText(t);say('cpok','Copié, colle-le dans ton SMS ou ton mail.')}
+ catch(e){say('cpok','Copie bloquée ici : sélectionne le texte à la main.')}
+};
+$('pdf').onclick=async()=>{
+ const J=window.jspdf?.jsPDF;if(!J){say('cpok','PDF pas encore chargé, réessaie.');return}
+ const doc=new J({unit:'mm',format:'a4'});let y=20;const W=190;
+ const room=h=>{if(y+h>282){doc.addPage();y=20}};
+ doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('DEVIS',20,y);
+ doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text('Devis n° '+cur.num+' — Le '+fdate(cur.date),W,y,{align:'right'});y+=10;
+ doc.setFont('helvetica','bold');doc.text(doc.splitTextToSize(entName(),92)[0],20,y);doc.text('Client',120,y);y+=5;doc.setFont('helvetica','normal');doc.setFontSize(9);
+ const el=doc.splitTextToSize(entLines().join('\n'),92),cl=doc.splitTextToSize(cliLines().join('\n'),70);
+ doc.text(el,20,y);doc.text(cl,120,y);y+=Math.max(el.length,cl.length,3)*4+6;doc.setFontSize(10);
+ doc.setLineWidth(.6);doc.line(20,y,W,y);y+=6;doc.setFont('helvetica','bold');
+ doc.text('Désignation',20,y);doc.text('Qté',130,y,{align:'right'});doc.text('Prix unit. HT',160,y,{align:'right'});doc.text('Total HT',W,y,{align:'right'});y+=3;doc.line(20,y,W,y);y+=6;doc.setFont('helvetica','normal');
+ for(const l of lines){const d=doc.splitTextToSize(String(l.d),95);room(d.length*5);
+  doc.text(d,20,y);doc.text(String(l.q),130,y,{align:'right'});doc.text(flat(eur(l.p)),160,y,{align:'right'});doc.text(flat(eur(l.q*l.p)),W,y,{align:'right'});y+=d.length*5+3}
+ doc.line(20,y,W,y);y+=7;
+ if(vat())for(const [a,b] of [['Total HT',eur(sum())],['TVA '+pct(rate()),eur(sum()*rate()/100)]]){room(6);doc.text(a,160,y,{align:'right'});doc.text(flat(b),W,y,{align:'right'});y+=6}
+ room(12);doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text((vat()?'Total TTC à payer : ':'Total à payer : ')+flat(eur(ttc())),W,y,{align:'right'});y+=10;
+ doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+ for(const m of mentions()){const t=doc.splitTextToSize(m,170);room(t.length*3.8+1);doc.text(t,20,y);y+=t.length*3.8+1}
+ y+=5;room(35);doc.setFontSize(10);
+ doc.text(['Devis reçu avant l\'exécution des travaux.','Date et signature du client, précédées de la mention « Bon pour accord » :'],20,y);
+ if(await download('Devis '+cur.num+'.pdf',doc.output('arraybuffer'),'cpok'))say('cpok','PDF enregistré.');
+};
+
+/* ───────── dictée ───────── */
+let dic=null,dOn=false,dGot=false;
+const micUI=b=>{$('mic').classList.toggle('on',b);say('micl',b?'Arrêter':'Dicter')};
+window.claude?.use?.('dictation').then(d=>{if(!d)return;dic=d;
+ d.onState(({state,reason})=>{dOn=state!=='idle';micUI(dOn);
+  if(state==='listening')say('mh','Parle, j\'écris. Appuie sur Arrêter quand tu as fini.');
+  if(state==='idle'){if(dGot){dGot=false;run()}
+   if(reason==='not_granted')say('mh','Micro refusé : autorise-le dans le menu Autorisations de la page, ou utilise le micro du clavier.');
+   else if(reason==='unavailable'||reason==='upstream_error'||reason==='rate_limited')say('mh','Dictée indisponible pour l\'instant : utilise le micro du clavier de ton téléphone.');
+   else say('mh','Tu peux relire, corriger, puis Chiffrer le devis.')}});
+ d.onFinal(({text})=>{const t=$('txt');t.value=t.value?t.value+text:text.trimStart();dGot=true});
+}).catch(()=>{});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,on=false;
+$('mic').onclick=()=>{
+ if(dic){
+  if(dOn){dic.stop().catch(()=>{});return}
+  if($('txt').value.trim()&&!/[,\s]$/.test($('txt').value))$('txt').value+=',';
+  dic.start({language:'fr'}).catch(e=>{if(e?.code==='unavailable')dic.start().catch(()=>{})});
+  return}
+ if(!SR){say('mh','Sur l\'appli Claude, la dictée de la page n\'existe pas : touche la zone de texte puis le micro de ton clavier. Sur ordinateur, ouvre la page dans Chrome.');return}
+ if(on){try{rec.stop()}catch(e){}return}
+ try{
+  rec=new SR();rec.lang='fr-FR';rec.interimResults=false;rec.continuous=true;
+  const base=$('txt').value?$('txt').value.trim()+', ':'';let got='';
+  rec.onresult=e=>{got='';for(let i=0;i<e.results.length;i++)got+=e.results[i][0].transcript+' ';$('txt').value=base+got.trim()};
+  rec.onend=()=>{on=false;micUI(false);if(got)run()};
+  rec.onerror=()=>say('mh','Micro refusé ici : touche le micro du clavier de ton téléphone dans la zone de texte.');
+  rec.start();on=true;micUI(true);
+ }catch(e){say('mh','Micro indisponible ici : utilise le micro du clavier de ton téléphone.')}
+};
+
+/* ───────── base de données ───────── */
+const loaded={c:false,d:false};let dead=false,slow=false;
+function sync(){
+ if(dead)return;const s=$('sync');s.classList.remove('bad');
+ if(loaded.c&&loaded.d)s.textContent=`Fiches à jour : ${clients.length} client${clients.length>1?'s':''}, ${devis.length} devis enregistré${devis.length>1?'s':''}.`;
+ else s.textContent=slow?'Fiches injoignables pour l\'instant : ce qui s\'affiche peut dater.':'Chargement des fiches…';
+}
+function off(msg){dead=true;const s=$('sync');s.classList.add('bad');s.textContent=msg}
+function connect(d){
+ if(!d){off('Fiches clients indisponibles ici : le devis marche, mais rien ne sera enregistré.');return}
+ db=d;
+ const timer=setTimeout(()=>{slow=true;sync()},10000);
+ const done=()=>{if(loaded.c&&loaded.d)clearTimeout(timer)};
+ const err=()=>{clearTimeout(timer);off('Connexion aux fiches perdue : recharge la page pour enregistrer à nouveau.')};
+ d.collection(base+'clients').onSnapshot(s=>{
+  clients=s.docs.map(x=>({id:x.id,...x.data()})).sort((a,b)=>norm(a.nom).localeCompare(norm(b.nom)));
+  if(!s.metadata.fromCache)loaded.c=true;done();drawPick();drawClients();if(fiche)drawFiche();sync();
+ },err);
+ d.collection(base+'devis').onSnapshot(s=>{
+  devis=s.docs.map(x=>({id:x.id,...x.data()}));
+  if(!s.metadata.fromCache)loaded.d=true;done();drawHist();drawClients();drawFicheHist();sync();
+ },err);
+ d.doc(base+'config/entreprise').onSnapshot(s=>{
+  if(!s.exists||s.metadata.hasPendingWrites)return;
+  ent={...EDEF,...s.data()};keepEnt();
+  if(!eDirty&&!busy($('eform')))fillEnt();
+  if(!cur.id)cur.tva=+ent.taux||20;
+  drawEnt();drawMeta();
+ },()=>{});
+ d.doc(base+'config/grille').onSnapshot(s=>{
+  const it=s.exists&&s.data().items;
+  if(Array.isArray(it)&&it.length){
+   if(!s.metadata.hasPendingWrites&&!busy($('cat'))&&document.activeElement!==$('depl')){
+    const dp=s.data().depl;if(typeof dp==='number'&&dp!==depl)setDepl(dp);
+    cat=it.map(c=>({d:String(c.d??''),k:String(c.k??''),p:+c.p||0}));try{localStorage.setItem('cat',JSON.stringify(cat))}catch(e){}drawCat()}
+   if(!s.metadata.fromCache){gLoaded=true;gDirty=false}
+  }else if(!s.metadata.fromCache){
+   gLoaded=true;if(gDirty||hadLocal){gDirty=false;hadLocal=false;pushCat()}   // reprend la grille déjà réglée sur cet appareil
+  }
+ },()=>{});
+}
+
+/* ───────── démarrage, et reprise après une mise à jour de la page ───────── */
+function start(h){
+ if(h?.cur?.num){
+  cur={...blank(),...h.cur};
+  if(Array.isArray(h.lines)&&h.lines.length)lines=h.lines;
+  for(const id of FIELDS)$(id).value=h.f?.[id]||'';
+  $('txt').value=h.txt||'';$('q').value=h.q||'';
+ }
+ fillEnt();
+ if(h?.ev){for(const i of EF){const e=$(i);if(i in h.ev){if(e.type==='checkbox')e.checked=!!h.ev[i];else e.value=h.ev[i]}}eDirty=true;entUI()}
+ drawCat();drawLines();drawEnt();head();drawMeta();drawPick();drawClients();drawHist();
+ if(h?.fiche)openFiche(h.fiche.id,h.fiche.v||{});
+ route();
+ const u=window.claude?.use;
+ if(!u){connect(null);return}
+ Promise.all([u('db'),u('user')]).then(async([d,us])=>{
+  if(d&&us&&!(await us.isOwner())){
+   const id=await us.id();
+   if(!id){off('Connecte-toi à Claude pour enregistrer tes clients et tes devis.');return}
+   base='data/users/'+id+'/app/';
+  }
+  connect(d);
+ },()=>connect(null));
+}
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({cur,lines,f:Object.fromEntries(FIELDS.map(i=>[i,$(i).value])),txt:$('txt').value,q:$('q').value,ev:eDirty?Object.fromEntries(EF.map(i=>[i,$(i).type==='checkbox'?$(i).checked:$(i).value])):null,fiche:fiche&&{id:fiche.id,v:Object.fromEntries(FF.map(i=>[i,$(i).value]))}}));
+if(hot?.ready)hot.ready(start);else start(hot?.data??{});
+}
+</script>
+</body>
+</html>
