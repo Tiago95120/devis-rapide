@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Devis Éclair</title>
-<meta name="claude:search" content="Appli de devis pour artisan électricien. On dicte ou tape les travaux, l'outil reconnaît les prestations d'une grille de prix modifiable, ajoute le déplacement et chiffre le devis, à télécharger en PDF mis en page avec son logo et sa couleur, ou à copier. On règle une fois son entreprise (micro-entrepreneur, EI, SARL, SAS…), sa TVA, son assurance et ses conditions, et les mentions obligatoires s'ajoutent au devis. On transforme un devis en facture ou on crée une facture directe, et on prépare l'envoi par e-mail ou SMS. Les fiches clients, les devis et les factures sont enregistrés : liste de clients avec recherche, historique des devis par client, statut brouillon, envoyé, accepté ou refusé, export CSV. Ressemble à un logiciel de devis et de gestion de clients.">
+<meta name="claude:search" content="Appli de devis pour artisan électricien. On dicte ou tape les travaux, l'outil reconnaît les prestations d'une grille de prix modifiable, ajoute le déplacement et chiffre le devis, à télécharger en PDF mis en page avec son logo et sa couleur, ou à copier. On règle une fois son entreprise (micro-entrepreneur, EI, SARL, SAS…), sa TVA, son assurance et ses conditions, et les mentions obligatoires s'ajoutent au devis. On transforme un devis en facture ou on crée une facture directe, et on prépare l'envoi par e-mail ou SMS. Les fiches clients, les devis et les factures sont enregistrés : liste de clients avec recherche, historique des devis par client, statut brouillon, envoyé, accepté ou refusé, export CSV. Mode clair ou sombre au choix, et une mise en route au premier lancement pour régler ses prix et son entreprise. Ressemble à un logiciel de devis et de gestion de clients.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
@@ -12,6 +12,8 @@
 /* Mise en page : bandeau titre + onglets, puis une vue à la fois (devis en 2 colonnes, listes en tableaux qui s'empilent sur téléphone). */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--grey:light-dark(#f1f1f1,#1c1c1c);--mute:light-dark(#666,#a3a3a3);--red:#e4002b;--line:light-dark(#111,#e9e9e9);--ok:light-dark(#0a7a3d,#4cc783);--warn:light-dark(#a35a00,#f0a94a);--display:Archivo,system-ui,sans-serif;--body:Archivo,system-ui,sans-serif;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root[data-mode=light]{color-scheme:light}:root[data-mode=dark]{color-scheme:dark}
+.onb{background:var(--grey);border-left:6px solid var(--red);padding:14px 16px;margin-top:14px}.onb p{margin:4px 0 0;max-width:65ch}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);overflow-x:clip;margin:0}
@@ -77,6 +79,7 @@ label.ck{display:flex;gap:10px;align-items:center;font-weight:400;min-height:36p
 input[type=checkbox]{width:20px;height:20px;flex:none;padding:0;accent-color:var(--red)}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.acts{justify-content:flex-start}}
 </style>
+<script>document.documentElement.dataset.mode=(()=>{try{return localStorage.getItem('theme')==='dark'?'dark':'light'}catch(e){return 'light'}})()</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -90,8 +93,10 @@ input[type=checkbox]{width:20px;height:20px;flex:none;padding:0;accent-color:var
  <a href="#factures" data-v="factures">Factures <span id="nf"></span></a>
  <a href="#grille" data-v="grille">Grille de prix</a>
  <a href="#entreprise" data-v="entreprise">Mon entreprise</a>
+ <button type="button" id="theme" class="x" style="margin-left:auto;align-self:center">Mode sombre</button>
 </nav>
 <p class="sync" id="sync" role="status">Chargement des fiches…</p>
+<div class="onb" id="onb" hidden><b id="onbt"></b><p id="onbp"></p><div class="row"><button type="button" class="go" id="onbn"></button><button type="button" id="onbs">Passer la mise en route</button></div></div>
 </div></header>
 
 <datalist id="typs"><option value="Particulier propriétaire"><option value="Particulier locataire"><option value="Agence / syndic"><option value="Professionnel"></datalist>
@@ -446,6 +451,25 @@ function route(){
 }
 addEventListener('hashchange',route);
 const go=v=>{if(location.hash.slice(1)===v)route();else location.hash=v};
+
+/* ───────── thème et mise en route au premier lancement ───────── */
+const setTheme=t=>{document.documentElement.dataset.mode=t;try{localStorage.setItem('theme',t)}catch(e){}say('theme',t==='dark'?'Mode clair':'Mode sombre')};
+$('theme').onclick=()=>setTheme(document.documentElement.dataset.mode==='dark'?'light':'dark');
+const onbGet=()=>{try{return localStorage.getItem('onboard')}catch(e){return 'done'}};
+const onbSet=v=>{try{localStorage.setItem('onboard',v)}catch(e){}drawOnb()};
+function drawOnb(){
+ const st=onbGet(),on=st==='1'||st==='2';$('onb').hidden=!on;if(!on)return;
+ say('onbt',st==='1'?'Bienvenue. Étape 1 sur 2 : tes prix':'Étape 2 sur 2 : ton entreprise');
+ say('onbp',st==='1'?'Remplace les prix d\'exemple par les tiens, règle le déplacement et ajoute tes prestations. Tu pourras y revenir quand tu veux.':'Nom, statut, SIRET, assurance, logo : ces informations s\'impriment sur tes devis et tes factures.');
+ say('onbn',st==='1'?'Étape suivante : mon entreprise':'Enregistrer et faire mon premier devis');
+}
+function firstRun(){if(onbGet())return;onbSet('1');go('grille')}
+$('onbn').onclick=()=>{
+ if(onbGet()==='1'){onbSet('2');go('entreprise')}
+ else{$('esave').click();onbSet('done');go('devis')}
+ scrollTo(0,0);
+};
+$('onbs').onclick=()=>onbSet('done');
 
 /* ───────── grille de prix ───────── */
 let gLoaded=false,gDirty=false,gT=null,gBusy=false,gAgain=false;
@@ -867,7 +891,9 @@ function connect(d){
   if(!s.metadata.fromCache)loaded.f=true;drawFact();drawFicheHist();
  },()=>{});
  d.doc(base+'config/entreprise').onSnapshot(s=>{
-  if(!s.exists||s.metadata.hasPendingWrites)return;
+  if(!s.exists){if(!s.metadata.fromCache&&!s.metadata.hasPendingWrites)firstRun();return}
+  if(s.metadata.hasPendingWrites)return;
+  if(!onbGet())onbSet('done');
   const was=ent.taux;ent={...EDEF,...s.data()};keepEnt();
   if(!eDirty&&!busy($('eform')))fillEnt();
   if(!cur.id&&ent.taux!==was)cur.tva=+ent.taux||20;
@@ -898,6 +924,7 @@ function start(h){
   for(const id of FIELDS)$(id).value=h.f?.[id]||'';
   $('txt').value=h.txt||'';$('q').value=h.q||'';
  }
+ setTheme(document.documentElement.dataset.mode==='dark'?'dark':'light');drawOnb();
  fillEnt();try{setLogo(localStorage.getItem('logo'))}catch(e){}
  if(h?.ev){for(const i of EF){const e=$(i);if(i in h.ev){if(e.type==='checkbox')e.checked=!!h.ev[i];else e.value=h.ev[i]}}eDirty=true;entUI()}
  drawCat();drawLines();drawEnt();head();drawMeta();drawPick();drawClients();drawHist();drawFact();
