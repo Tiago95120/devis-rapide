@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Devis Éclair</title>
-<meta name="claude:search" content="Appli de devis pour artisan électricien. On dicte ou tape les travaux, l'outil reconnaît les prestations d'une grille de prix modifiable, ajoute le déplacement et chiffre le devis, à télécharger en PDF mis en page avec son logo et sa couleur, ou à copier. On règle une fois son entreprise (micro-entrepreneur, EI, SARL, SAS…), sa TVA, son assurance et ses conditions, et les mentions obligatoires s'ajoutent au devis. Le client peut signer le devis au doigt sur le téléphone, les devis à relancer et les factures en retard sont signalés, et une grille d'exemple existe pour plusieurs métiers du bâtiment. On transforme un devis en facture ou on crée une facture directe, et on prépare l'envoi par e-mail ou SMS. Les fiches clients, les devis et les factures sont enregistrés : liste de clients avec recherche, historique des devis par client, statut brouillon, envoyé, accepté ou refusé, export CSV. Mode clair ou sombre au choix, et une mise en route au premier lancement pour renseigner son entreprise puis régler ses prix. Ressemble à un logiciel de devis et de gestion de clients.">
+<meta name="claude:search" content="Appli de devis pour artisan électricien. On dicte ou tape les travaux, l'outil reconnaît les prestations d'une grille de prix modifiable, ajoute le déplacement et chiffre le devis, à télécharger en PDF mis en page avec son logo et sa couleur, ou à copier. On règle une fois son entreprise (micro-entrepreneur, EI, SARL, SAS…), sa TVA, son assurance et ses conditions, et les mentions obligatoires s'ajoutent au devis. Le client peut signer le devis au doigt sur le téléphone, les devis à relancer et les factures en retard sont signalés, et une grille d'exemple existe pour plusieurs métiers du bâtiment. On fait une facture d'acompte depuis un devis et un avoir depuis une facture. On transforme un devis en facture ou on crée une facture directe, et on prépare l'envoi par e-mail ou SMS. Les fiches clients, les devis et les factures sont enregistrés : liste de clients avec recherche, historique des devis par client, statut brouillon, envoyé, accepté ou refusé, export CSV. Mode clair ou sombre au choix, et une mise en route au premier lancement pour renseigner son entreprise puis régler ses prix. Ressemble à un logiciel de devis et de gestion de clients.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
@@ -154,7 +154,7 @@ input[type=checkbox]{width:20px;height:20px;flex:none;padding:0;accent-color:var
   <p class="unk" id="manque" style="white-space:pre-line" hidden></p>
   <div class="row"><label for="statut" style="margin:0">Statut</label><select id="statut" class="st"><option value="brouillon">Brouillon</option><option value="envoye">Envoyé</option><option value="accepte">Accepté</option><option value="refuse">Refusé</option></select><span class="ok" id="etat"></span></div>
   <div class="row"><button class="go" id="sav" type="button">Enregistrer le devis</button><button id="pdf" type="button">Télécharger le PDF</button><button id="cp" type="button">Copier le texte</button></div>
-  <div class="row"><a class="btn" id="mailto" href="#devis">Envoyer par e-mail</a><a class="btn" id="smsto" href="#devis">Envoyer par SMS</a><button type="button" id="sigbtn">Faire signer le client</button><button type="button" id="tofact" hidden>Faire la facture de ce devis</button></div>
+  <div class="row"><a class="btn" id="mailto" href="#devis">Envoyer par e-mail</a><a class="btn" id="smsto" href="#devis">Envoyer par SMS</a><button type="button" id="sigbtn">Faire signer le client</button><button type="button" id="toaco" hidden>Facture d'acompte</button><button type="button" id="tofact" hidden>Faire la facture de ce devis</button><button type="button" id="toav" hidden>Faire un avoir sur cette facture</button></div>
   <div id="sigbox" hidden><label for="sigc">Signature du client, au doigt, pour accord sur ce devis</label><canvas id="sigc" width="600" height="200"></canvas><div class="row"><button type="button" class="go" id="sigok">Valider la signature</button><button type="button" id="sigclr">Effacer</button><button type="button" id="signo">Annuler</button></div></div>
   <p class="ok" id="sigst" hidden></p>
   <p class="ok" id="cpok" role="status"></p>
@@ -339,7 +339,7 @@ const isSoc=()=>!['micro','ei'].includes(ent.forme);
 const vat=()=>ent.regime==='tva';
 let lines=[mkDepl()],clients=[],devis=[],factures=[],db=null,fiche=null;
 const days=iso=>Math.floor((Date.now()-new Date(iso))/864e5);
-const blank=(type='devis')=>{const d=new Date(),f=type==='facture';return{id:null,type:f?'facture':'devis',clientId:null,num:f?'':d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes()),date:d.toISOString(),statut:f?'apayer':'brouillon',created:null,tva:+ent.taux||20,deb:'',dur:'',fin:'',ech:'',acv:0,ref:'',sig:'',sigDate:''}};
+const blank=(type='devis')=>{const d=new Date(),f=type==='facture';return{id:null,type:f?'facture':'devis',clientId:null,num:f?'':d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes()),date:d.toISOString(),statut:f?'apayer':'brouillon',created:null,tva:+ent.taux||20,deb:'',dur:'',fin:'',ech:'',acv:0,ref:'',kind:'',sig:'',sigDate:''}};
 let cur=blank();
 const sum=()=>lines.reduce((a,l)=>a+l.q*l.p,0);
 const rate=()=>vat()?(+cur.tva||0):0;
@@ -352,9 +352,14 @@ const mixed=()=>groups().length>1;
 const ttc=()=>sum()+tvaAmt();
 const pct=r=>String(r).replace('.',',')+' %';
 const isF=()=>cur.type==='facture';
-const stOf=t=>t==='facture'?FST:ST;
-const net=()=>Math.max(0,ttc()-(isF()?+cur.acv||0:0));
-const docTitle=()=>(isF()?'Facture':'Devis')+(cur.num?' n° '+cur.num:'');
+const AST={apayer:'À rembourser',payee:'Remboursé'};
+const KIND={acompte:"Facture d'acompte",avoir:'Avoir'};
+const kname=k=>KIND[k]||'Facture';
+const stOf=(t,k)=>t==='facture'?(k==='avoir'?AST:FST):ST;
+const net=()=>{const n=ttc()-(isF()?+cur.acv||0:0);return cur.kind==='avoir'?n:Math.max(0,n)};
+// factures d'acompte déjà enregistrées pour un devis
+const acomptes=ref=>ref?factures.filter(x=>x.kind==='acompte'&&x.ref===ref):[];
+const docTitle=()=>(isF()?kname(cur.kind):'Devis')+(cur.num?' n° '+cur.num:'');
 const LATE='Client professionnel : en cas de retard de paiement, pénalités au taux de 3 fois le taux d\'intérêt légal et indemnité forfaitaire de recouvrement de 40 €.';
 
 /* ───────── entreprise, mentions du devis ───────── */
@@ -376,7 +381,9 @@ function mentions(){
  else{if(rs.has(10))M.push('TVA à 10 % : le client atteste que les travaux portent sur un logement achevé depuis plus de deux ans, sans production d\'un immeuble neuf ni augmentation de plus de 10 % de la surface de plancher (art. 279-0 bis du CGI).');
  if(rs.has(5.5))M.push('TVA à 5,5 % : le client atteste que les travaux d\'amélioration énergétique portent sur un logement achevé depuis plus de deux ans (art. 278-0 bis A du CGI).')}
  if(isF()){
-  if(cur.ref)M.push('Facture relative au devis n° '+cur.ref+'.');
+  if(cur.ref)M.push(cur.kind==='avoir'?'Avoir sur la facture n° '+cur.ref+'.':kname(cur.kind)+' relative au devis n° '+cur.ref+'.');
+  if(!cur.kind&&+cur.acv>0&&acomptes(cur.ref).length)M.push('Acompte déjà facturé : '+acomptes(cur.ref).map(x=>x.num).join(', ')+'.');
+  if(cur.kind==='avoir')return M;
   if(cur.fin)M.push('Date de fin des travaux : '+fdate(cur.fin+'T12:00')+'.');
   M.push(((cur.ech?'Paiement au plus tard le '+fdate(cur.ech+'T12:00')+'. ':'Paiement à réception de la facture. ')+(e.pai||'')).trim());
   M.push('Pas d\'escompte pour paiement anticipé. '+LATE);
@@ -409,7 +416,7 @@ function drawMent(){
  if(!e.med)m.push('médiateur de la consommation');
  if(!$('cli').value.trim())c.push('nom du client');
  if(!$('adr').value.trim())c.push('adresse du chantier');
- if(isF()){if(!cur.fin)c.push('date de fin des travaux')}
+ if(isF()&&!cur.kind){if(!cur.fin)c.push('date de fin des travaux')}
  else{if(!cur.deb)c.push('date de début');if(!cur.dur)c.push('durée estimée')}
  const el=$('manque');el.hidden=!m.length&&!c.length;el.textContent='';
  if(m.length){const a=document.createElement('a');a.href='#entreprise';a.textContent='Compléter';a.style.color='inherit';el.append('Manque dans Mon entreprise : '+m.join(', ')+'. ',a);if(c.length)el.append('\n')}
@@ -566,7 +573,7 @@ function total(){
  lines.forEach((l,i)=>{const c=$('lt'+i);if(c)c.textContent=eur(l.q*l.p)});
  $('sub').hidden=!vat();$('lines').classList.toggle('novat',!vat());
  $('sub').innerHTML=`<div><span>Total HT</span><span>${eur(sum())}</span></div>`+groups().map(g=>`<div><span>TVA ${pct(g.r)}${mixed()?' sur '+eur(g.b):''}</span><span>${eur(g.v)}</span></div>`).join('');
- say('totl',vat()?'Total TTC à payer':'Total à payer');say('tot',eur(ttc()));
+ say('totl',cur.kind==='avoir'?(vat()?'Total TTC de l\'avoir':'Total de l\'avoir'):vat()?'Total TTC à payer':'Total à payer');say('tot',eur(ttc()));
  $('netw').hidden=!(isF()&&+cur.acv>0);say('nacv','- '+eur(+cur.acv||0));say('nnet',eur(net()));
 }
 $('lines').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i==null)return;let v=t.dataset.f==='d'?t.value:+t.value||0;if(lines[i].fixed&&v<1)v=1;lines[i][t.dataset.f]=v;unsign();total();if(t.dataset.f==='t')drawMent()});
@@ -586,11 +593,11 @@ const head=()=>{say('dcli',cliLines().join('\n'));drawMent()};
 for(const id of FIELDS)$(id).addEventListener('input',head);
 function drawMeta(){
  const f=isF();
- say('num',f?(cur.num?'Facture n° '+cur.num:'Facture (numéro donné à l\'enregistrement)'):'Devis n° '+cur.num);say('dat','Le '+fdate(cur.date));
- $('statut').innerHTML=Object.entries(stOf(cur.type)).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+ say('num',f?(cur.num?kname(cur.kind)+' n° '+cur.num:kname(cur.kind)+' (numéro donné à l\'enregistrement)'):'Devis n° '+cur.num);say('dat','Le '+fdate(cur.date));
+ $('statut').innerHTML=Object.entries(stOf(cur.type,cur.kind)).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
  $('statut').value=cur.statut;$('statut').className='st st-'+cur.statut;
  say('sav',cur.id?(f?'Mettre à jour la facture':'Mettre à jour le devis'):(f?'Enregistrer la facture':'Enregistrer le devis'));
- $('dvf').hidden=f;$('faf').hidden=!f;$('tofact').hidden=f||!cur.id;
+ $('dvf').hidden=f;$('faf').hidden=!f;$('tofact').hidden=$('toaco').hidden=f||!cur.id;$('toav').hidden=!f||!cur.id||cur.kind==='avoir';
  $('sigbtn').hidden=f;say('sigbtn',cur.sig?'Refaire signer le client':'Faire signer le client');if(f)$('sigbox').hidden=true;
  $('sigst').hidden=f||!cur.sig;say('sigst',cur.sig?'Signé par le client le '+fdate(cur.sigDate)+'. La signature figure sur le PDF.':'');
  $('fin').value=cur.fin||'';$('ech').value=cur.ech||'';$('acv').value=cur.acv||'';
@@ -619,10 +626,28 @@ $('nouveau').onclick=()=>newDevis(null);
 $('nfact').onclick=()=>newDevis(null,'facture');
 $('nfact2').onclick=()=>{newDevis(null,'facture');go('devis');scrollTo(0,0)};
 function toFact(){
- const ref=cur.num;cur={...blank('facture'),clientId:cur.clientId,tva:cur.tva,ref};
- drawMeta();say('cpok','Facture préparée à partir du devis '+ref+'. Vérifie-la, puis enregistre-la.');scrollTo(0,0);
+ const ref=cur.num,ac=acomptes(ref),acv=Math.round(ac.reduce((a,x)=>a+(+x.total||0),0)*100)/100;
+ cur={...blank('facture'),clientId:cur.clientId,tva:cur.tva,ref,acv};
+ drawMeta();say('cpok','Facture préparée à partir du devis '+ref+(ac.length?'. Acompte déjà facturé déduit : '+eur(acv)+' ('+ac.map(x=>x.num).join(', ')+')':'')+'. Vérifie-la, puis enregistre-la.');scrollTo(0,0);
 }
 $('tofact').onclick=toFact;
+// facture d'acompte : un pourcentage du devis, réparti par taux de TVA
+function toAcompte(){
+ const ref=cur.num,pc=+ent.aco||30,g=groups();
+ if(!g.length){say('cpok','Ce devis est vide : rien à facturer en acompte.');return}
+ cur={...blank('facture'),clientId:cur.clientId,tva:cur.tva,ref,kind:'acompte'};
+ lines=g.map(x=>({d:'Acompte de '+pct(pc)+' sur le devis n° '+ref,q:1,p:Math.round(x.b*pc)/100,...(vat()?{t:x.r}:{})}));
+ drawLines();drawMeta();say('cpok','Facture d\'acompte de '+pct(pc)+' préparée. Corrige le montant si besoin, puis enregistre-la.');scrollTo(0,0);
+}
+$('toaco').onclick=toAcompte;
+// avoir : reprend la facture avec des quantités négatives ; la facture d'origine n'est pas modifiée
+function toAvoir(){
+ const ref=cur.num;if(!ref)return;
+ const L=lines.filter(l=>l.q*l.p).map(l=>({d:l.d,q:-l.q,p:l.p,...(vat()?{t:lr(l)}:{})}));
+ cur={...blank('facture'),clientId:cur.clientId,tva:cur.tva,ref,kind:'avoir'};lines=L;
+ drawLines();drawMeta();say('cpok','Avoir préparé sur la facture '+ref+'. Supprime les lignes à ne pas annuler, puis enregistre-le.');scrollTo(0,0);
+}
+$('toav').onclick=toAvoir;
 /* signature du client au doigt */
 const sc=$('sigc'),sg=sc.getContext('2d');let sDown=false,sInk=false;
 const sPos=e=>{const r=sc.getBoundingClientRect();return [(e.clientX-r.left)*sc.width/r.width,(e.clientY-r.top)*sc.height/r.height]};
@@ -640,9 +665,9 @@ $('sigok').onclick=()=>{
 $('pick').onchange=()=>{const c=clients.find(x=>x.id===$('pick').value);cur.clientId=c?c.id:null;fillClient(c||null)};
 function openDoc(id,type){
  const f=type==='facture',d=(f?factures:devis).find(x=>x.id===id);if(!d)return;
- cur={...blank(f?'facture':'devis'),id:d.id,clientId:d.clientId||null,num:d.num,date:d.date,statut:stOf(type)[d.statut]?d.statut:(f?'apayer':'brouillon'),created:d.created||null,tva:d.tva?+d.tva:(+ent.taux||20),deb:d.deb||'',dur:d.dur||'',fin:d.fin||'',ech:d.ech||'',acv:+d.acv||0,ref:d.ref||'',sig:/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.sig||'')?d.sig:'',sigDate:d.sigDate||''};
+ cur={...blank(f?'facture':'devis'),id:d.id,clientId:d.clientId||null,num:d.num,date:d.date,kind:f&&KIND[d.kind]?d.kind:'',statut:stOf(type,d.kind)[d.statut]?d.statut:(f?'apayer':'brouillon'),created:d.created||null,tva:d.tva?+d.tva:(+ent.taux||20),deb:d.deb||'',dur:d.dur||'',fin:d.fin||'',ech:d.ech||'',acv:+d.acv||0,ref:d.ref||'',sig:/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.sig||'')?d.sig:'',sigDate:d.sigDate||''};
  lines=(Array.isArray(d.lines)?d.lines:[]).map(l=>({d:String(l.d??''),q:+l.q||0,p:+l.p||0,...(l.fixed?{fixed:true}:{}),...(RATES.includes(+l.t)?{t:+l.t}:{})}));
- if(!lines.some(l=>l.fixed))lines.push(mkDepl());
+ if(!cur.kind&&!lines.some(l=>l.fixed))lines.push(mkDepl());
  $('txt').value=d.txt||'';$('unk').hidden=true;say('cpok','');
  fillClient(d.client||null);drawPick();drawLines();drawMeta();go('devis');scrollTo(0,0);
 }
@@ -672,14 +697,14 @@ $('sav').onclick=async()=>{
   cur.clientId=cid;
   const col=isF()?'factures':'devis';
   if(isF()&&!cur.num){ // numéro de facture : suite sans trou, par année
-   const pre='F'+new Date(cur.date).getFullYear()+'-';
+   const pre=(cur.kind==='avoir'?'AV':'F')+new Date(cur.date).getFullYear()+'-';
    cur.num=pre+String(factures.reduce((m,x)=>String(x.num).startsWith(pre)?Math.max(m,parseInt(String(x.num).slice(pre.length))||0):m,0)+1).padStart(4,'0');
   }
   const ref=cur.id?db.doc(base+col+'/'+cur.id):db.collection(base+col).doc();
   cur.created=cur.created||now();
-  await ref.set({num:cur.num,date:cur.date,clientId:cid,client:c,txt:$('txt').value,lines:lines.map(l=>({d:String(l.d),q:+l.q||0,p:+l.p||0,fixed:!!l.fixed,...(l.t!=null?{t:+l.t}:{})})),totalHT:sum(),total:ttc(),tva:rate(),deb:cur.deb||'',dur:cur.dur||'',type:cur.type,fin:cur.fin||'',ech:cur.ech||'',acv:+cur.acv||0,ref:cur.ref||'',net:net(),sig:cur.sig||'',sigDate:cur.sigDate||'',statut:cur.statut,created:cur.created,updated:now()});
+  await ref.set({num:cur.num,date:cur.date,clientId:cid,client:c,txt:$('txt').value,lines:lines.map(l=>({d:String(l.d),q:+l.q||0,p:+l.p||0,fixed:!!l.fixed,...(l.t!=null?{t:+l.t}:{})})),totalHT:sum(),total:ttc(),tva:rate(),deb:cur.deb||'',dur:cur.dur||'',type:cur.type,fin:cur.fin||'',ech:cur.ech||'',acv:+cur.acv||0,ref:cur.ref||'',kind:cur.kind||'',net:net(),sig:cur.sig||'',sigDate:cur.sigDate||'',statut:cur.statut,created:cur.created,updated:now()});
   cur.id=ref.id;drawMeta();drawPick();
-  say('cpok',(isF()?'Facture '+cur.num+' enregistrée':'Devis enregistré')+', fiche client à jour.');
+  say('cpok',(isF()?kname(cur.kind)+' '+cur.num+(cur.kind==='avoir'?' enregistré':' enregistrée'):'Devis enregistré')+', fiche client à jour.');
  }catch(e){say('cpok',isF()?'Facture non enregistrée.':'Devis non enregistré.');fail(e)}
  saving=false;$('sav').disabled=false;
 };
@@ -692,11 +717,11 @@ function drawPick(){
  el.innerHTML='<option value="">Nouveau client</option>'+clients.map(c=>`<option value="${esc(c.id)}">${esc(c.nom||'Sans nom')}${c.adr?' · '+esc(String(c.adr).slice(0,40)):''}</option>`).join('');
  el.value=clients.some(c=>c.id===cur.clientId)?cur.clientId:'';
 }
-const stSel=(d,ty)=>{const S=stOf(ty),s=S[d.statut]?d.statut:Object.keys(S)[0];return `<select class="st st-${s}" data-st="${esc(d.id)}" data-ty="${ty}" aria-label="Statut de ${esc(d.num)}">${Object.entries(S).map(([k,v])=>`<option value="${k}"${k===s?' selected':''}>${v}</option>`).join('')}</select>`};
+const stSel=(d,ty)=>{const S=stOf(ty,d.kind),s=S[d.statut]?d.statut:Object.keys(S)[0];return `<select class="st st-${s}" data-st="${esc(d.id)}" data-ty="${ty}" aria-label="Statut de ${esc(d.num)}">${Object.entries(S).map(([k,v])=>`<option value="${k}"${k===s?' selected':''}>${v}</option>`).join('')}</select>`};
 const flag=(d,ty)=>ty==='facture'
  ?(d.statut!=='payee'&&d.ech&&days(d.ech+'T23:59')>0?`<span class="fx late">En retard de ${days(d.ech+'T23:59')} j</span>`:'')
  :(d.statut==='envoye'&&days(d.updated||d.date)>=7?`<span class="fx late">À relancer : envoyé il y a ${days(d.updated||d.date)} j</span>`:d.sig?'<span class="fx">Signé par le client</span>':'');
-const rowDoc=(d,ty)=>`<tr><td><b>${esc(d.num)}</b>${ty==='facture'?'<span class="fx">Facture</span>':''}${flag(d,ty)}</td><td>${esc(fdate(d.date))}</td><td>${esc(d.client?.nom||'')}</td><td class="n">${eur(d.total)}</td><td>${stSel(d,ty)}</td><td><div class="acts"><button class="x" type="button" data-open="${esc(d.id)}" data-ty="${ty}">Ouvrir</button>${ty==='facture'?'':`<button class="x" type="button" data-fact="${esc(d.id)}">Facturer</button><button class="x" type="button" data-dup="${esc(d.id)}">Dupliquer</button><button class="x" type="button" data-deld="${esc(d.id)}" aria-label="Supprimer le devis ${esc(d.num)}">✕</button>`}</div></td></tr>`;
+const rowDoc=(d,ty)=>`<tr><td><b>${esc(d.num)}</b>${ty==='facture'?`<span class="fx">${esc(kname(d.kind))}${d.kind&&d.ref?' · '+esc(d.ref):''}</span>`:''}${flag(d,ty)}</td><td>${esc(fdate(d.date))}</td><td>${esc(d.client?.nom||'')}</td><td class="n">${eur(d.total)}</td><td>${stSel(d,ty)}</td><td><div class="acts"><button class="x" type="button" data-open="${esc(d.id)}" data-ty="${ty}">Ouvrir</button>${ty==='facture'?(d.kind==='avoir'?'':`<button class="x" type="button" data-avoir="${esc(d.id)}">Avoir</button>`):`<button class="x" type="button" data-fact="${esc(d.id)}">Facturer</button><button class="x" type="button" data-dup="${esc(d.id)}">Dupliquer</button><button class="x" type="button" data-deld="${esc(d.id)}" aria-label="Supprimer le devis ${esc(d.num)}">✕</button>`}</div></td></tr>`;
 const rowDevis=d=>rowDoc(d,'devis');
 const byDate=(a,b)=>String(b.date).localeCompare(String(a.date));
 function drawHist(){
@@ -770,6 +795,7 @@ $('fdel').onclick=async e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.open)openDoc(b.dataset.open,b.dataset.ty);
+ else if(b.dataset.avoir){openDoc(b.dataset.avoir,'facture');toAvoir()}
  else if(b.dataset.fact){openDoc(b.dataset.fact,'devis');toFact()}
  else if(b.dataset.dup){openDoc(b.dataset.dup,'devis');cur={...blank('devis'),clientId:cur.clientId,tva:cur.tva,dur:cur.dur};drawMeta();say('cpok','Copie du devis : modifie-la, puis enregistre-la.')}
  else if(b.dataset.fiche){openFiche(b.dataset.fiche);scrollTo(0,0)}
@@ -841,9 +867,9 @@ $('pdf').onclick=async()=>{
  let hy=y;
  if(logo&&logoDim){const k=Math.min(62/logoDim.w,26/logoDim.h),w=logoDim.w*k,h=logoDim.h*k;try{doc.addImage(logo,logo.startsWith('data:image/png')?'PNG':'JPEG',L,y,w,h);hy=y+h}catch(e){}}
  if(hy===y){font('bold',17);doc.text(doc.splitTextToSize(entName(),105)[0],L,y+8);hy=y+11}
- font('bold',28,A);doc.text(isF()?'FACTURE':'DEVIS',R,y+9,{align:'right'});
+ font('bold',cur.kind==='acompte'?17:28,A);doc.text(isF()?kname(cur.kind).toUpperCase():'DEVIS',R,y+9,{align:'right'});
  font('bold',10);doc.text('N° '+cur.num,R,y+16,{align:'right'});
- font('normal',9.5,MUTE);doc.text((isF()?'Émise le ':'Établi le ')+fdate(cur.date),R,y+21,{align:'right'});doc.text(isF()?(cur.ech?'Échéance : '+fdate(cur.ech+'T12:00'):'Payable à réception'):'Valable '+(ent.val||30)+' jours',R,y+25.5,{align:'right'});
+ font('normal',9.5,MUTE);doc.text((isF()?'Émise le ':'Établi le ')+fdate(cur.date),R,y+21,{align:'right'});doc.text(cur.kind==='avoir'?'Sur facture n° '+cur.ref:isF()?(cur.ech?'Échéance : '+fdate(cur.ech+'T12:00'):'Payable à réception'):'Valable '+(ent.val||30)+' jours',R,y+25.5,{align:'right'});
  y=Math.max(hy,y+27)+9;
  // émetteur et client
  const cw=(W-8)/2,x2=L+cw+8;font('normal',9);
@@ -874,7 +900,7 @@ $('pdf').onclick=async()=>{
  room(Math.min(rows.length*6.5+12+(acv?20:0)+(!f&&+ent.aco?6:0)+(f?0:42),FOOT-18));
  const y0=y;
  for(const [a,b] of rows){font('normal',10,MUTE);doc.text(a,tx+3,y+4.5);font('normal',10);doc.text(flat(b),ct,y+4.5,{align:'right'});y+=6.5}
- doc.setFillColor(...A);doc.rect(tx,y,82,12,'F');font('bold',10.5,ON);doc.text(vat()?'Total TTC':(acv?'Total':'Total à payer'),tx+3,y+7.7);doc.setFontSize(14);doc.text(flat(eur(ttc())),ct,y+8,{align:'right'});y+=12;
+ doc.setFillColor(...A);doc.rect(tx,y,82,12,'F');font('bold',10.5,ON);doc.text(vat()?'Total TTC':(acv||cur.kind==='avoir'?'Total':'Total à payer'),tx+3,y+7.7);doc.setFontSize(14);doc.text(flat(eur(ttc())),ct,y+8,{align:'right'});y+=12;
  if(acv){
   font('normal',10,MUTE);doc.text('Acompte déjà versé',tx+3,y+5.5);font('normal',10);doc.text('- '+flat(eur(acv)),ct,y+5.5,{align:'right'});y+=8;
   doc.setDrawColor(...A);doc.setLineWidth(.6);doc.rect(tx,y,82,11);font('bold',10.5);doc.text('Net à payer',tx+3,y+7.2);doc.setFontSize(13);doc.text(flat(eur(net())),ct,y+7.4,{align:'right'});y+=11;
@@ -896,7 +922,7 @@ $('pdf').onclick=async()=>{
  // pied de page
  const n=doc.getNumberOfPages(),foot=[entName(),ent.siret&&'SIRET '+ent.siret,ent.adr].filter(Boolean).join(' · ');
  for(let i=1;i<=n;i++){doc.setPage(i);doc.setDrawColor(222,222,222);doc.setLineWidth(.2);doc.line(L,284,R,284);font('normal',7.5,MUTE);doc.text(doc.splitTextToSize(foot,W-28)[0],L,288.5);doc.text('Page '+i+' / '+n,R,288.5,{align:'right'})}
- if(await download((isF()?'Facture ':'Devis ')+cur.num+'.pdf',doc.output('arraybuffer'),'cpok'))say('cpok','PDF enregistré.');
+ if(await download((isF()?kname(cur.kind)+' ':'Devis ')+cur.num+'.pdf',doc.output('arraybuffer'),'cpok'))say('cpok','PDF enregistré.');
 };
 
 /* ───────── dictée ───────── */
