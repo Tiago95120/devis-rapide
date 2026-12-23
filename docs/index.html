@@ -71,6 +71,8 @@ td input.q{width:64px}td input.p{width:90px}
 select.st{width:auto;min-height:36px;font-weight:600;border-left-width:6px}
 #sigc{width:100%;height:auto;aspect-ratio:3/1;background:#fff;border:2px solid var(--line);touch-action:none;display:block}
 .late{color:var(--red);font-weight:600}
+select.t{width:auto;font-size:13px;padding:2px 4px;margin-top:4px;display:block;margin-left:auto}
+.novat select.t{display:none}
 a.btn{font:600 16px var(--body);min-height:44px;padding:0 18px;border:2px solid var(--line);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
 a.btn:focus-visible{outline:3px solid var(--red);outline-offset:1px}
 select.st-apayer{border-left-color:var(--warn)}select.st-payee{border-left-color:var(--ok)}
@@ -150,8 +152,8 @@ input[type=checkbox]{width:20px;height:20px;flex:none;padding:0;accent-color:var
   <div class="tw"><table class="stack"><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n">Prix HT</th><th class="n">Total</th><th></th></tr></thead><tbody id="lines"></tbody></table></div>
   <div class="unk" id="unk" hidden></div>
   <div class="row"><button type="button" id="add">Ajouter une ligne</button></div>
-  <div class="row" id="tvarow" hidden><label for="tva" style="margin:0">Taux de TVA</label><select id="tva" style="width:auto;flex:1 1 200px"><option value="20">20 %</option><option value="10">10 % (rénovation d'un logement de plus de 2 ans)</option><option value="5.5">5,5 % (rénovation énergétique)</option></select></div>
-  <div class="sub" id="sub" hidden><div><span>Total HT</span><span id="tht"></span></div><div><span id="tvl">TVA</span><span id="ttv"></span></div></div>
+  <div class="row" id="tvarow" hidden><label for="tva" style="margin:0">Taux de TVA du devis (modifiable ligne par ligne)</label><select id="tva" style="width:auto;flex:1 1 200px"><option value="20">20 %</option><option value="10">10 % (rénovation d'un logement de plus de 2 ans)</option><option value="5.5">5,5 % (rénovation énergétique)</option></select></div>
+  <div class="sub" id="sub" hidden></div>
   <div class="tot"><span id="totl">Total à payer</span><b id="tot">0 €</b></div>
   <div class="sub" id="netw" hidden><div><span>Acompte déjà versé</span><span id="nacv"></span></div><div><b>Net à payer</b><b id="nnet"></b></div></div>
   <p class="mention" id="ment" style="white-space:pre-line"></p>
@@ -348,7 +350,13 @@ const blank=(type='devis')=>{const d=new Date(),f=type==='facture';return{id:nul
 let cur=blank();
 const sum=()=>lines.reduce((a,l)=>a+l.q*l.p,0);
 const rate=()=>vat()?(+cur.tva||0):0;
-const ttc=()=>sum()*(1+rate()/100);
+const RATES=[20,10,5.5];
+const lr=l=>vat()?(l.t!=null?+l.t:+cur.tva||0):0;
+// bases HT et TVA regroupées par taux, taux décroissants
+const groups=()=>{const g=new Map();for(const l of lines){const r=lr(l);g.set(r,(g.get(r)||0)+l.q*l.p)}return [...g].filter(([r,b])=>b).sort((a,b)=>b[0]-a[0]).map(([r,b])=>({r,b,v:Math.round(b*r)/100}))};
+const tvaAmt=()=>groups().reduce((a,g)=>a+g.v,0);
+const mixed=()=>groups().length>1;
+const ttc=()=>sum()+tvaAmt();
 const pct=r=>String(r).replace('.',',')+' %';
 const isF=()=>cur.type==='facture';
 const stOf=t=>t==='facture'?FST:ST;
@@ -370,10 +378,10 @@ function entLines(){
  return L;
 }
 function mentions(){
- const e=ent,r=rate(),M=[];
+ const e=ent,rs=new Set(groups().map(g=>g.r)),M=[];
  if(!vat())M.push('TVA non applicable, art. 293 B du CGI.');
- else if(r===10)M.push('TVA à 10 % : le client atteste que les travaux portent sur un logement achevé depuis plus de deux ans, sans production d\'un immeuble neuf ni augmentation de plus de 10 % de la surface de plancher (art. 279-0 bis du CGI).');
- else if(r===5.5)M.push('TVA à 5,5 % : le client atteste que les travaux d\'amélioration énergétique portent sur un logement achevé depuis plus de deux ans (art. 278-0 bis A du CGI).');
+ else{if(rs.has(10))M.push('TVA à 10 % : le client atteste que les travaux portent sur un logement achevé depuis plus de deux ans, sans production d\'un immeuble neuf ni augmentation de plus de 10 % de la surface de plancher (art. 279-0 bis du CGI).');
+ if(rs.has(5.5))M.push('TVA à 5,5 % : le client atteste que les travaux d\'amélioration énergétique portent sur un logement achevé depuis plus de deux ans (art. 278-0 bis A du CGI).')}
  if(isF()){
   if(cur.ref)M.push('Facture relative au devis n° '+cur.ref+'.');
   if(cur.fin)M.push('Date de fin des travaux : '+fdate(cur.fin+'T12:00')+'.');
@@ -556,18 +564,19 @@ function parse(text){
 }
 
 /* ───────── devis en cours ───────── */
+const tsel=(l,i)=>`<select class="t" data-i="${i}" data-f="t" aria-label="Taux de TVA de la ligne">${RATES.map(r=>`<option value="${r}"${lr(l)===r||(!vat()&&(l.t??+cur.tva)===r)?' selected':''}>TVA ${pct(r)}</option>`).join('')}</select>`;
 function drawLines(){
- $('lines').innerHTML=lines.map((l,i)=>l.fixed?`<tr><td>${esc(l.d)}<span class="fx">Toujours inclus</span></td><td class="n"><input class="q" id="lq${i}" data-i="${i}" data-f="q" type="number" inputmode="decimal" min="1" value="${esc(l.q)}"></td><td class="n">${eur(l.p)}</td><td class="n" id="lt${i}">${eur(l.q*l.p)}</td><td></td></tr>`:`<tr><td><input id="ld${i}" data-i="${i}" data-f="d" value="${esc(l.d)}"></td><td class="n"><input class="q" id="lq${i}" data-i="${i}" data-f="q" type="number" inputmode="decimal" value="${esc(l.q)}"></td><td class="n"><input class="p" id="lp${i}" data-i="${i}" data-f="p" type="number" inputmode="decimal" value="${esc(l.p)}"></td><td class="n" id="lt${i}">${eur(l.q*l.p)}</td><td><div class="acts">${l.libre?`<button class="x" data-grid="${i}" type="button">+ grille</button>`:''}<button class="x" data-del="${i}" type="button" aria-label="Supprimer">✕</button></div></td></tr>`).join('');
+ $('lines').innerHTML=lines.map((l,i)=>l.fixed?`<tr><td>${esc(l.d)}<span class="fx">Toujours inclus</span></td><td class="n"><input class="q" id="lq${i}" data-i="${i}" data-f="q" type="number" inputmode="decimal" min="1" value="${esc(l.q)}"></td><td class="n">${eur(l.p)}${tsel(l,i)}</td><td class="n" id="lt${i}">${eur(l.q*l.p)}</td><td></td></tr>`:`<tr><td><input id="ld${i}" data-i="${i}" data-f="d" value="${esc(l.d)}"></td><td class="n"><input class="q" id="lq${i}" data-i="${i}" data-f="q" type="number" inputmode="decimal" value="${esc(l.q)}"></td><td class="n"><input class="p" id="lp${i}" data-i="${i}" data-f="p" type="number" inputmode="decimal" value="${esc(l.p)}">${tsel(l,i)}</td><td class="n" id="lt${i}">${eur(l.q*l.p)}</td><td><div class="acts">${l.libre?`<button class="x" data-grid="${i}" type="button">+ grille</button>`:''}<button class="x" data-del="${i}" type="button" aria-label="Supprimer">✕</button></div></td></tr>`).join('');
  total();
 }
 function total(){
  lines.forEach((l,i)=>{const c=$('lt'+i);if(c)c.textContent=eur(l.q*l.p)});
- const ht=sum(),r=rate();$('sub').hidden=!vat();
- say('tht',eur(ht));say('tvl','TVA '+pct(r));say('ttv',eur(ht*r/100));
+ $('sub').hidden=!vat();$('lines').classList.toggle('novat',!vat());
+ $('sub').innerHTML=`<div><span>Total HT</span><span>${eur(sum())}</span></div>`+groups().map(g=>`<div><span>TVA ${pct(g.r)}${mixed()?' sur '+eur(g.b):''}</span><span>${eur(g.v)}</span></div>`).join('');
  say('totl',vat()?'Total TTC à payer':'Total à payer');say('tot',eur(ttc()));
  $('netw').hidden=!(isF()&&+cur.acv>0);say('nacv','- '+eur(+cur.acv||0));say('nnet',eur(net()));
 }
-$('lines').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i==null)return;let v=t.dataset.f==='d'?t.value:+t.value||0;if(lines[i].fixed&&v<1)v=1;lines[i][t.dataset.f]=v;unsign();total()});
+$('lines').addEventListener('input',e=>{const t=e.target,i=t.dataset.i;if(i==null)return;let v=t.dataset.f==='d'?t.value:+t.value||0;if(lines[i].fixed&&v<1)v=1;lines[i][t.dataset.f]=v;unsign();total();if(t.dataset.f==='t')drawMent()});
 $('lines').addEventListener('click',e=>{
  const i=e.target.dataset.del,g=e.target.dataset.grid;
  if(i!=null&&!lines[i].fixed){lines.splice(i,1);unsign();drawLines()}
@@ -604,7 +613,7 @@ function run(){
 $('calc').onclick=run;
 $('deb').addEventListener('input',()=>{cur.deb=$('deb').value;drawMent()});
 $('dur').addEventListener('input',()=>{cur.dur=$('dur').value.trim();drawMent()});
-$('tva').onchange=()=>{cur.tva=+$('tva').value;total();drawMent()};
+$('tva').onchange=()=>{cur.tva=+$('tva').value;lines.forEach(l=>{delete l.t});unsign();drawLines();drawMent()};
 $('fin').addEventListener('input',()=>{cur.fin=$('fin').value;drawMent()});
 $('ech').addEventListener('input',()=>{cur.ech=$('ech').value;drawMent()});
 $('acv').addEventListener('input',()=>{cur.acv=Math.max(0,+$('acv').value||0);total()});
@@ -639,7 +648,7 @@ $('pick').onchange=()=>{const c=clients.find(x=>x.id===$('pick').value);cur.clie
 function openDoc(id,type){
  const f=type==='facture',d=(f?factures:devis).find(x=>x.id===id);if(!d)return;
  cur={...blank(f?'facture':'devis'),id:d.id,clientId:d.clientId||null,num:d.num,date:d.date,statut:stOf(type)[d.statut]?d.statut:(f?'apayer':'brouillon'),created:d.created||null,tva:d.tva?+d.tva:(+ent.taux||20),deb:d.deb||'',dur:d.dur||'',fin:d.fin||'',ech:d.ech||'',acv:+d.acv||0,ref:d.ref||'',sig:/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.sig||'')?d.sig:'',sigDate:d.sigDate||''};
- lines=(Array.isArray(d.lines)?d.lines:[]).map(l=>({d:String(l.d??''),q:+l.q||0,p:+l.p||0,...(l.fixed?{fixed:true}:{})}));
+ lines=(Array.isArray(d.lines)?d.lines:[]).map(l=>({d:String(l.d??''),q:+l.q||0,p:+l.p||0,...(l.fixed?{fixed:true}:{}),...(RATES.includes(+l.t)?{t:+l.t}:{})}));
  if(!lines.some(l=>l.fixed))lines.push(mkDepl());
  $('txt').value=d.txt||'';$('unk').hidden=true;say('cpok','');
  fillClient(d.client||null);drawPick();drawLines();drawMeta();go('devis');scrollTo(0,0);
@@ -675,7 +684,7 @@ $('sav').onclick=async()=>{
   }
   const ref=cur.id?db.doc(base+col+'/'+cur.id):db.collection(base+col).doc();
   cur.created=cur.created||now();
-  await ref.set({num:cur.num,date:cur.date,clientId:cid,client:c,txt:$('txt').value,lines:lines.map(l=>({d:String(l.d),q:+l.q||0,p:+l.p||0,fixed:!!l.fixed})),totalHT:sum(),total:ttc(),tva:rate(),deb:cur.deb||'',dur:cur.dur||'',type:cur.type,fin:cur.fin||'',ech:cur.ech||'',acv:+cur.acv||0,ref:cur.ref||'',net:net(),sig:cur.sig||'',sigDate:cur.sigDate||'',statut:cur.statut,created:cur.created,updated:now()});
+  await ref.set({num:cur.num,date:cur.date,clientId:cid,client:c,txt:$('txt').value,lines:lines.map(l=>({d:String(l.d),q:+l.q||0,p:+l.p||0,fixed:!!l.fixed,...(l.t!=null?{t:+l.t}:{})})),totalHT:sum(),total:ttc(),tva:rate(),deb:cur.deb||'',dur:cur.dur||'',type:cur.type,fin:cur.fin||'',ech:cur.ech||'',acv:+cur.acv||0,ref:cur.ref||'',net:net(),sig:cur.sig||'',sigDate:cur.sigDate||'',statut:cur.statut,created:cur.created,updated:now()});
   cur.id=ref.id;drawMeta();drawPick();
   say('cpok',(isF()?'Facture '+cur.num+' enregistrée':'Devis enregistré')+', fiche client à jour.');
  }catch(e){say('cpok',isF()?'Facture non enregistrée.':'Devis non enregistré.');fail(e)}
@@ -801,7 +810,7 @@ $('csv').onclick=async()=>{
  const txt='\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n');
  if(await download('Clients '+now().slice(0,10)+'.csv',new TextEncoder().encode(txt).buffer,'lok'))say('lok','Fichier clients enregistré.');
 };
-const totBase=()=>vat()?['Total HT : '+eur(sum()),'TVA '+pct(rate())+' : '+eur(sum()*rate()/100),'Total TTC : '+eur(ttc())]:['Total : '+eur(sum())];
+const totBase=()=>vat()?['Total HT : '+eur(sum()),...groups().map(g=>'TVA '+pct(g.r)+' : '+eur(g.v)),'Total TTC : '+eur(ttc())]:['Total : '+eur(sum())];
 const totLines=()=>[...totBase(),...(isF()&&+cur.acv>0?['Acompte déjà versé : '+eur(+cur.acv),'Net à payer : '+eur(net())]:[])];
 // e-mail et SMS : on prépare le message, c'est l'appli de messagerie du téléphone qui l'envoie
 const greet=()=>'Bonjour'+($('cli').value.trim()?' '+$('cli').value.trim():'')+',';
@@ -854,21 +863,21 @@ $('pdf').onclick=async()=>{
  font('normal',9,TXT);doc.text(eL,L+5,y+18);doc.text(cL,x2+6,y+18);
  y+=bh+9;
  // tableau des prestations
- const cq=140,cp=168,ct=R-3;
- const th=()=>{doc.setFillColor(...A);doc.rect(L,y,W,8.5,'F');font('bold',9,ON);doc.text('Désignation',L+3,y+5.7);doc.text('Qté',cq,y+5.7,{align:'right'});doc.text('Prix unit. HT',cp,y+5.7,{align:'right'});doc.text('Total HT',ct,y+5.7,{align:'right'});y+=8.5};
+ const V=vat(),dw=V?92:110,cq=V?126:140,cx=144,cp=168,ct=R-3;
+ const th=()=>{doc.setFillColor(...A);doc.rect(L,y,W,8.5,'F');font('bold',9,ON);doc.text('Désignation',L+3,y+5.7);doc.text('Qté',cq,y+5.7,{align:'right'});if(V)doc.text('TVA',cx,y+5.7,{align:'right'});doc.text('Prix unit. HT',cp,y+5.7,{align:'right'});doc.text('Total HT',ct,y+5.7,{align:'right'});y+=8.5};
  const room=(h,head)=>{if(y+h>FOOT){doc.addPage();band();y=18;if(head)th()}};
  th();
  lines.forEach((l,i)=>{
-  font('normal',9.5);const d=doc.splitTextToSize(String(l.d),110),h=d.length*4.6+4.6;room(h,true);
+  font('normal',9.5);const d=doc.splitTextToSize(String(l.d),dw),h=d.length*4.6+4.6;room(h,true);
   if(i%2){doc.setFillColor(250,250,250);doc.rect(L,y,W,h,'F')}
-  font('normal',9.5);doc.text(d,L+3,y+5.8);doc.text(String(l.q),cq,y+5.8,{align:'right'});doc.text(flat(eur(l.p)),cp,y+5.8,{align:'right'});
+  font('normal',9.5);doc.text(d,L+3,y+5.8);doc.text(String(l.q),cq,y+5.8,{align:'right'});if(V)doc.text(pct(lr(l)),cx,y+5.8,{align:'right'});doc.text(flat(eur(l.p)),cp,y+5.8,{align:'right'});
   font('bold',9.5);doc.text(flat(eur(l.q*l.p)),ct,y+5.8,{align:'right'});y+=h;
   doc.setDrawColor(226,226,226);doc.setLineWidth(.2);doc.line(L,y,R,y);
  });
  y+=6;
  // sous le tableau : conditions à gauche, totaux et accord du client à droite
  const tx=R-82,f=isF(),acv=f?+cur.acv||0:0;
- const rows=vat()?[['Total HT',eur(sum())],['TVA '+pct(rate()),eur(sum()*rate()/100)]]:[];
+ const rows=vat()?[['Total HT',eur(sum())],...groups().map(g=>['TVA '+pct(g.r)+(mixed()?' sur '+flat(eur(g.b)):''),eur(g.v)])]:[];
  room(Math.min(rows.length*6.5+12+(acv?20:0)+(!f&&+ent.aco?6:0)+(f?0:42),FOOT-18));
  const y0=y;
  for(const [a,b] of rows){font('normal',10,MUTE);doc.text(a,tx+3,y+4.5);font('normal',10);doc.text(flat(b),ct,y+4.5,{align:'right'});y+=6.5}
