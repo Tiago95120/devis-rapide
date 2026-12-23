@@ -1,5 +1,5 @@
 // Hors ligne : l'appli est servie depuis le cache, puis mise à jour en arrière-plan.
-const CACHE='devis-v5';
+const CACHE='devis-v6';
 const FILES=['./','index.html','local.js','vendor/jspdf.umd.min.js','fonts/archivo.woff2','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
